@@ -1603,6 +1603,7 @@ function HomeScreen({user,cases,onAction,lockOpen,onToggleLock,onUpdateCase}) {
         <button onClick={()=>onAction("drrefs")} className={s.btnLg}>📄 DR REFS</button>
         <button onClick={()=>onAction("nsnalabels")} className={s.btnLg}>🏷️ NSNA LABELS</button>
         <button onClick={()=>onAction("leuracerts")} className={s.btnLg}>🔥 LEURA CERTS</button>
+        <button onClick={()=>onAction("coffins")} className={s.btnLg}>⚰️ COFFINS</button>
       </div>}
 
     </div>
@@ -3823,6 +3824,166 @@ function LeuraCertsView({user,cases,onBack}){
     </div>);
 }
 
+// ─── COFFINS (MSS NSNA) — stock levels and usage · Admin only ────────────────
+// Stored as JSON in app_settings (key "coffin_stock"); each use is also written on the case (prep.coffinUsed).
+const COFFIN_KEY="coffin_stock";
+const COFFIN_DEFAULT={types:[{id:"cardboard",name:"Cardboard coffin",stock:0,reorder:5}],log:[]};
+async function loadCoffins(){
+  const r=await sb(`app_settings?key=eq.${COFFIN_KEY}&select=value`);
+  if(!r?.length)return null;
+  try{const d=JSON.parse(r[0].value||"{}");return {types:d.types||[],log:d.log||[]};}catch(e){return null;}
+}
+async function saveCoffins(d){
+  const body=JSON.stringify({key:COFFIN_KEY,value:JSON.stringify({types:d.types,log:(d.log||[]).slice(0,1500)}),updated_at:new Date().toISOString()});
+  await sb(`app_settings?on_conflict=key`,{method:"POST",body,prefer:"resolution=merge-duplicates,return=representation"});
+}
+const coffinLow=t=>Number(t.stock)<=Number(t.reorder||0);
+function CoffinsView({user,cases,onUpdateCase,onBack}){
+  const [data,setData]=useState(null),[err,setErr]=useState(""),[busy,setBusy]=useState("");
+  const [nsna,setNsna]=useState(null);
+  const [form,setForm]=useState(null); // {mode:"recv"|"edit"|"new", ...}
+  const [pick,setPick]=useState({}); // caseId -> typeId
+  const [other,setOther]=useState({q:"",caseId:"",typeId:""});
+  const [period,setPeriod]=useState("month");
+  const inCare=cases.filter(c=>c.status==="active"&&!c.checkedOut);
+  const key=inCare.map(c=>c.id).join(",");
+  const reload=()=>loadCoffins().then(d=>setData(d||COFFIN_DEFAULT)).catch(e=>setErr(String(e.message||e)));
+  useEffect(()=>{reload();},[]);
+  useEffect(()=>{let live=true;loadNsnaIds(inCare.map(c=>c.id)).then(x=>{if(live)setNsna(x);});return()=>{live=false;};},[key]);
+  const types=data?.types||[], log=data?.log||[];
+  const tName=id=>types.find(t=>t.id===id)?.name||id;
+  // Read the latest from the database, change it, save it
+  async function mutate(label,fn){
+    setBusy(label);setErr("");
+    try{const fresh=(await loadCoffins())||COFFIN_DEFAULT;const next=fn({types:fresh.types.map(t=>({...t})),log:[...fresh.log]});await saveCoffins(next);setData(next);return true;}
+    catch(e){setErr("Couldn't save: "+String(e.message||e).slice(0,160));return false;}
+    finally{setBusy("");}
+  }
+  const now=()=>new Date().toISOString(), me=user?.name||"Admin";
+  async function useCoffin(c,typeId){
+    if(!typeId)return alert("Choose the coffin.");
+    if(c.prep?.coffinUsed)return alert(`A coffin is already recorded for ${c.firstName} ${c.lastName}.`);
+    const t=types.find(x=>x.id===typeId);
+    if(t&&Number(t.stock)<=0&&!window.confirm(`Stock shows 0 ${t.name}. Record it anyway?`))return;
+    const ok=await mutate(c.id,d=>{const tt=d.types.find(x=>x.id===typeId);if(tt)tt.stock=Number(tt.stock||0)-1;
+      d.log.unshift({at:now(),by:me,kind:"used",typeId,qty:1,caseId:c.id,caseRef:c.caseRef||"",name:`${c.firstName||""} ${c.lastName||""}`.trim(),fh:c.funeralHomeName||""});return d;});
+    if(!ok)return;
+    const prep={...(c.prep||{}),coffinUsed:{typeId,name:tName(typeId),at:now(),by:me}};
+    try{await updateCase(c.id,{prep});onUpdateCase(c.id,{prep});}catch(e){}
+    logActivity(user,"⚰️ COFFIN USED",`${tName(typeId)} for ${c.firstName} ${c.lastName}`,c.caseRef||"",c.id);
+  }
+  async function undoUse(entry){
+    if(!window.confirm(`Undo: put the ${tName(entry.typeId)} for ${entry.name} back into stock?`))return;
+    const ok=await mutate("undo"+entry.at,d=>{const tt=d.types.find(x=>x.id===entry.typeId);if(tt)tt.stock=Number(tt.stock||0)+1;
+      d.log=d.log.map(l=>l.at===entry.at&&l.caseId===entry.caseId&&l.kind==="used"?{...l,undone:{at:now(),by:me}}:l);return d;});
+    if(!ok)return;
+    const c=cases.find(x=>x.id===entry.caseId);
+    if(c?.prep?.coffinUsed){const prep={...c.prep};delete prep.coffinUsed;try{await updateCase(c.id,{prep});onUpdateCase(c.id,{prep});}catch(e){}}
+    logActivity(user,"⚰️ COFFIN RETURNED",`${tName(entry.typeId)} for ${entry.name} (undo)`,entry.caseRef||"",entry.caseId||"");
+  }
+  async function saveForm(){
+    const f=form;const qty=Math.round(Number(f.qty));
+    if(f.mode==="recv"){
+      if(!(qty>0))return alert("Enter how many arrived.");
+      if(await mutate("form",d=>{const tt=d.types.find(x=>x.id===f.typeId);tt.stock=Number(tt.stock||0)+qty;d.log.unshift({at:now(),by:me,kind:"received",typeId:f.typeId,qty,note:(f.note||"").trim()});return d;})){
+        logActivity(user,"⚰️ COFFINS RECEIVED",`${qty} × ${tName(f.typeId)}${f.note?" · "+f.note:""}`,"","");setForm(null);}
+    }else{
+      const name=(f.name||"").trim();if(!name)return alert("Enter the coffin name.");
+      const reorder=Math.max(0,Math.round(Number(f.reorder)||0)), stock=Math.round(Number(f.stock));
+      if(Number.isNaN(stock))return alert("Enter the number in stock.");
+      if(await mutate("form",d=>{let tt=f.mode==="new"?null:d.types.find(x=>x.id===f.typeId);
+        if(!tt){tt={id:"c"+Date.now().toString(36),name,stock:0,reorder};d.types.push(tt);}
+        const diff=stock-Number(tt.stock||0);tt.name=name;tt.reorder=reorder;tt.stock=stock;
+        if(diff!==0)d.log.unshift({at:now(),by:me,kind:"adjust",typeId:tt.id,qty:diff,note:f.mode==="new"?"Opening stock":"Stocktake / correction"});
+        return d;})){logActivity(user,"⚰️ COFFIN STOCK",`${name}: ${stock} in stock, reorder at ${reorder}`,"","");setForm(null);}
+    }
+  }
+  if(!data)return <div className="max-w-5xl mx-auto px-4 py-10 text-center text-gray-400">{err||"Loading…"}</div>;
+  const nsnaInCare=nsna?inCare.filter(c=>nsna.has(c.id)):[];
+  const needs=nsnaInCare.filter(c=>!c.prep?.coffinUsed).sort((a,b)=>(a.lastName||"").localeCompare(b.lastName||""));
+  const start=new Date();start.setHours(0,0,0,0);
+  const pStart=period==="month"?new Date(start.getFullYear(),start.getMonth(),1):period==="last"?new Date(start.getFullYear(),start.getMonth()-1,1):new Date(0);
+  const pEnd=period==="last"?new Date(start.getFullYear(),start.getMonth(),1):new Date(8.64e15);
+  const used=log.filter(l=>l.kind==="used"&&!l.undone&&new Date(l.at)>=pStart&&new Date(l.at)<pEnd);
+  const byType={};used.forEach(l=>{byType[l.typeId]=(byType[l.typeId]||0)+1;});
+  const moves=log.filter(l=>l.kind!=="used").slice(0,40);
+  const dt=iso=>new Date(iso).toLocaleString("en-AU",{day:"numeric",month:"short",year:"2-digit",hour:"numeric",minute:"2-digit"});
+  const inp="w-full border-2 border-gray-200 rounded-xl px-3 py-2.5 text-base focus:border-gray-900 outline-none";
+  const lbl="text-xs font-black text-gray-500 uppercase";
+  const hits=other.q.trim().length>=2&&!other.caseId?inCare.filter(c=>!c.prep?.coffinUsed&&`${c.firstName} ${c.lastName} ${c.caseRef}`.toLowerCase().includes(other.q.trim().toLowerCase())).slice(0,8):[];
+  const low=types.filter(coffinLow);
+  const pbtn=(k,l)=><button type="button" onClick={()=>setPeriod(k)} className={"px-3 py-2 rounded-xl border-2 text-xs font-black uppercase "+(period===k?"bg-gray-900 border-gray-900 text-white":"bg-white border-gray-200 text-gray-700")}>{l}</button>;
+  return(
+    <div className="max-w-5xl mx-auto px-4 py-4">
+      <button onClick={onBack} className={`${s.btnGhost} w-full mb-4 py-2`}>← BACK TO HOME</button>
+      <h2 className="text-xl font-black text-gray-900 mb-1">⚰️ Coffins · MSS NSNA</h2>
+      <p className="text-sm text-gray-500 mb-4">Stock levels, deliveries and every coffin used. Admin only.</p>
+      {err&&<div className="mb-4 text-sm font-bold text-red-700 bg-red-50 border-2 border-red-200 rounded-xl px-3 py-2">{err}</div>}
+      {low.length>0&&<div className="mb-4 bg-amber-50 border-2 border-amber-400 rounded-2xl px-4 py-3 font-black text-amber-900">⚠️ Time to order: {low.map(t=>`${t.name} (${t.stock} left, reorder at ${t.reorder})`).join(" · ")}</div>}
+
+      <p className={s.section}>Stock</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+        {types.map(t=>{const lo=coffinLow(t),out=Number(t.stock)<=0;return(
+          <div key={t.id} className={"bg-white rounded-2xl p-4 border-2 "+(out?"border-red-400":lo?"border-amber-400":"border-gray-200")}>
+            <div className="flex items-start justify-between gap-2">
+              <div><div className="font-black text-gray-900">{t.name}</div><div className="text-xs text-gray-500">Reorder at {t.reorder}</div></div>
+              <span className={"text-xs font-black uppercase px-2 py-1 rounded-lg "+(out?"bg-red-600 text-white":lo?"bg-amber-400 text-amber-950":"bg-green-100 text-green-800")}>{out?"Out of stock":lo?"Order more":"OK"}</span>
+            </div>
+            <div className="text-4xl font-black text-gray-900 my-2">{t.stock}<span className="text-sm font-bold text-gray-400"> in stock</span></div>
+            <div className="flex gap-2">
+              <button type="button" onClick={()=>setForm({mode:"recv",typeId:t.id,qty:"",note:""})} className="flex-1 py-2 rounded-xl bg-gray-900 text-white text-xs font-black uppercase">+ Stock received</button>
+              <button type="button" onClick={()=>setForm({mode:"edit",typeId:t.id,name:t.name,reorder:String(t.reorder),stock:String(t.stock)})} className="px-3 py-2 rounded-xl border-2 border-gray-300 text-xs font-black uppercase">✎ Edit / stocktake</button>
+            </div>
+          </div>);})}
+      </div>
+      <button type="button" onClick={()=>setForm({mode:"new",name:"",reorder:"5",stock:"0"})} className="mb-4 px-4 py-2 rounded-xl border-2 border-gray-900 text-xs font-black uppercase">+ Add coffin type</button>
+
+      {form&&<div className="bg-white border-2 border-gray-900 rounded-2xl p-4 mb-5 space-y-3">
+        <div className="flex items-center justify-between"><p className="font-black">{form.mode==="recv"?`+ Stock received · ${tName(form.typeId)}`:form.mode==="new"?"+ Add coffin type":`✎ Edit · ${tName(form.typeId)}`}</p><button type="button" onClick={()=>setForm(null)} className="text-sm font-bold text-gray-500">✕ Close</button></div>
+        {form.mode==="recv"?<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div><label className={lbl}>How many arrived *</label><input type="number" min="1" className={inp} value={form.qty} onChange={e=>setForm({...form,qty:e.target.value})}/></div>
+          <div><label className={lbl}>Supplier / invoice (optional)</label><input className={inp} value={form.note} onChange={e=>setForm({...form,note:e.target.value})}/></div>
+        </div>:<div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="sm:col-span-3"><label className={lbl}>Coffin name *</label><input className={inp} value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder="e.g. Cardboard coffin"/></div>
+          <div><label className={lbl}>{form.mode==="new"?"Opening stock":"In stock now (stocktake)"}</label><input type="number" className={inp} value={form.stock} onChange={e=>setForm({...form,stock:e.target.value})}/></div>
+          <div><label className={lbl}>Reorder when at or below</label><input type="number" min="0" className={inp} value={form.reorder} onChange={e=>setForm({...form,reorder:e.target.value})}/></div>
+        </div>}
+        <button type="button" disabled={busy==="form"} onClick={saveForm} className="w-full py-3 rounded-xl bg-gray-900 text-white font-black uppercase disabled:opacity-40">{busy==="form"?"Saving…":"Save"}</button>
+      </div>}
+
+      <p className={s.section}>MSS NSNA in care · coffin to record ({nsna?needs.length:"…"})</p>
+      {nsna&&needs.length===0&&<p className="text-sm text-gray-400 mb-4">Every MSS NSNA in care has a coffin recorded.</p>}
+      <div className="space-y-2 mb-3">{needs.map(c=>{const sel=pick[c.id]||types[0]?.id||"";return(
+        <div key={c.id} className="bg-white border-2 border-amber-300 rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center gap-2">
+          <div className="flex-1"><div className="font-black">{(c.lastName||"").toUpperCase()}, {c.firstName}</div><div className="text-xs text-gray-500">{c.caseRef} · {c.funeralHomeName}</div></div>
+          <select className="border-2 border-gray-200 rounded-xl px-2 py-2 text-sm" value={sel} onChange={e=>setPick({...pick,[c.id]:e.target.value})}>{types.map(t=><option key={t.id} value={t.id}>{t.name} ({t.stock})</option>)}</select>
+          <button type="button" disabled={!!busy} onClick={()=>useCoffin(c,sel)} className="px-4 py-2 rounded-xl bg-green-600 text-white text-xs font-black uppercase disabled:opacity-50">{busy===c.id?"Saving…":"⚰️ Coffin used"}</button>
+        </div>);})}</div>
+      <details className="mb-6"><summary className="text-xs font-black uppercase text-gray-500 cursor-pointer">Record a coffin for someone else in care</summary>
+        <div className="bg-white border-2 border-gray-200 rounded-2xl p-3 mt-2 space-y-2">
+          {!other.caseId?<><input className={inp} placeholder="Name or MSL number" value={other.q} onChange={e=>setOther({...other,q:e.target.value})}/>
+            {hits.map(c=><button type="button" key={c.id} onClick={()=>setOther({...other,caseId:c.id,q:""})} className="block w-full text-left px-3 py-2 text-sm hover:bg-gray-50 rounded-lg"><b>{(c.lastName||"").toUpperCase()}, {c.firstName}</b> <span className="text-gray-400">· {c.caseRef} · {c.funeralHomeName}</span></button>)}</>
+          :(()=>{const c=cases.find(x=>x.id===other.caseId);const sel=other.typeId||types[0]?.id||"";return <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <div className="flex-1 font-black">{(c?.lastName||"").toUpperCase()}, {c?.firstName} <button type="button" onClick={()=>setOther({q:"",caseId:"",typeId:""})} className="text-xs text-gray-500 font-bold ml-2">change</button></div>
+            <select className="border-2 border-gray-200 rounded-xl px-2 py-2 text-sm" value={sel} onChange={e=>setOther({...other,typeId:e.target.value})}>{types.map(t=><option key={t.id} value={t.id}>{t.name} ({t.stock})</option>)}</select>
+            <button type="button" disabled={!!busy} onClick={async()=>{await useCoffin(c,sel);setOther({q:"",caseId:"",typeId:""});}} className="px-4 py-2 rounded-xl bg-green-600 text-white text-xs font-black uppercase">⚰️ Coffin used</button></div>;})()}
+        </div></details>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2"><p className={s.section+" mb-0"}>Coffins used</p><div className="flex gap-2">{pbtn("month","This month")}{pbtn("last","Last month")}{pbtn("all","All")}</div></div>
+      <p className="text-sm font-bold text-gray-700 mb-2">{used.length} used{Object.keys(byType).length?" · "+Object.entries(byType).map(([k,n])=>`${n} × ${tName(k)}`).join(" · "):""}</p>
+      <div className="overflow-x-auto mb-6"><table className="w-full text-sm bg-white border-2 border-gray-200 rounded-2xl">
+        <thead><tr className="text-left text-xs uppercase text-gray-500"><th className="p-2">Date</th><th className="p-2">Deceased</th><th className="p-2">Funeral director</th><th className="p-2">Coffin</th><th className="p-2">Recorded by</th><th className="p-2"></th></tr></thead>
+        <tbody>{used.map(l=><tr key={l.at+l.caseId} className="border-t border-gray-100"><td className="p-2 whitespace-nowrap">{dt(l.at)}</td><td className="p-2"><b>{l.name}</b> <span className="text-gray-400">{l.caseRef}</span></td><td className="p-2">{l.fh}</td><td className="p-2">{tName(l.typeId)}</td><td className="p-2">{l.by}</td>
+          <td className="p-2"><button type="button" disabled={!!busy} onClick={()=>undoUse(l)} className="text-xs font-black uppercase text-gray-500 hover:text-red-700">Undo</button></td></tr>)}
+          {used.length===0&&<tr><td colSpan={6} className="p-4 text-center text-gray-400">None in this period.</td></tr>}</tbody></table></div>
+
+      <details><summary className="text-xs font-black uppercase text-gray-500 cursor-pointer">Deliveries and stocktakes</summary>
+        <div className="mt-2 space-y-1">{moves.map((l,i)=><p key={i} className="text-sm text-gray-700">{dt(l.at)} · <b>{l.qty>0?"+":""}{l.qty} {tName(l.typeId)}</b> · {l.kind==="received"?"Received":l.note||"Adjusted"}{l.kind==="received"&&l.note?" · "+l.note:""} · {l.by}</p>)}
+          {moves.length===0&&<p className="text-sm text-gray-400">None yet.</p>}</div></details>
+    </div>
+  );
+}
+
 // ─── NSNA LABELS (quick print from the Dashboard) ───────────────────────────
 async function loadNsnaIds(ids){
   if(!ids.length)return new Set();
@@ -5797,6 +5958,8 @@ function CheckOutsTodayView({cases,onAction}){
 function AdminDashboard({cases,calendarBookings,onAction,onUpdateCase,isAdmin=true,user}){
   // MSS NSNA deceased in care whose name label hasn't been printed yet
   const [nsnaToPrint,setNsnaToPrint]=useState(null);
+  const [coffinsLow,setCoffinsLow]=useState(null);
+  useEffect(()=>{if(!isAdmin)return;loadCoffins().then(d=>setCoffinsLow((d?.types||[]).filter(coffinLow).length)).catch(()=>setCoffinsLow(0));},[]);
   const nsnaKey=cases.filter(c=>c.status==="active").map(c=>c.id).join(",");
   useEffect(()=>{let live=true;const act=cases.filter(c=>c.status==="active");loadNsnaIds(act.map(c=>c.id)).then(x=>{if(live)setNsnaToPrint(act.filter(c=>x.has(c.id)&&!c.prep?.namePlate?.label).length);});return()=>{live=false;};},[nsnaKey]);
   const now=new Date();
@@ -5928,10 +6091,11 @@ function AdminDashboard({cases,calendarBookings,onAction,onUpdateCase,isAdmin=tr
       {/* Workflow */}
       <div className="mb-6">
         <p className="text-xs font-black uppercase tracking-widest text-gray-400 mb-3">Workflow</p>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className={"grid grid-cols-2 gap-3 "+(isAdmin?"sm:grid-cols-5":"sm:grid-cols-4")}>
           <StatCard value={toApprove} label="To Approve" color={toApprove>0?"amber":"gray"} onClick={()=>onAction("approvals")}/>
           <StatCard value={nsnaToPrint===null?"…":nsnaToPrint} label="NSNA Labels" color={nsnaToPrint>0?"amber":"gray"} onClick={()=>onAction("nsnalabels")}/>
           {isAdmin&&<StatCard value={toLock} label="To Lock" color={toLock>0?"amber":"gray"} onClick={()=>onAction("lockview")}/>}
+          {isAdmin&&<StatCard value={coffinsLow===null?"…":coffinsLow} label="Coffins to Order" color={coffinsLow>0?"amber":"gray"} onClick={()=>onAction("coffins")}/>}
           {isAdmin&&<StatCard value={toInvoice} label="To Invoice" color={toInvoice>0?"red":"gray"} onClick={()=>onAction("invoicing")}/>}
         </div>
       </div>
@@ -7652,6 +7816,7 @@ export default function App() {
   if(action==="newcheckins") return wrap(<NewCheckInsView cases={liveCases} onAction={a=>{setAction(a);}} user={user}/>);
   if(action==="nameplates"&&(isAdmin||isMSS)) return wrap(<NamePlatesView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
   if(action==="leuracerts"&&(isAdmin||isMSS)) return wrap(<LeuraCertsView user={user} cases={liveCases} onBack={()=>setAction(null)}/>);
+  if(action==="coffins"&&isAdmin) return wrap(<CoffinsView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
   if(action==="nsnalabels"&&(isAdmin||isMSS)) return wrap(<NsnaLabelsView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
   if(action==="ashes"&&(isAdmin||isMSS)) return wrap(<AshesRegister user={user} cases={liveCases} onBack={()=>setAction(null)}/>);
   if(action==="vehiclelog"&&(isAdmin||isMSS)) return wrap(<VehicleLog user={user} onBack={()=>setAction(null)}/>);
