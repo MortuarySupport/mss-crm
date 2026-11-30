@@ -5647,7 +5647,7 @@ function MasterCalendar({cases,calendarBookings,vehicleBookings}){
                 {weekDates.map(date=>{
                   const key=`${date}_${hour}_${half?"half":"full"}`;
                   const slot=slotMap[roomKey][key];
-                  if(slot?.isContinuation) return <td key={date} style={{padding:0,border:"none"}}/>;
+                  if(slot?.isContinuation) return null;
                   if(slot){
                     return(
                       <td key={date} rowSpan={slot.spanOf||1} style={{padding:"2px",backgroundColor:col.bg,border:`2px solid ${col.border}`,borderRadius:"3px",verticalAlign:"top"}}>
@@ -7041,6 +7041,20 @@ function CalendarView({user,cases,calendarBookings,onAddBooking,onUpdateBooking,
     }
   });
 
+  // ── Viewing Room: 30-minute buffer before and after every viewing ──
+  const VIEW_BUFFER=30;
+  const toMin=hm=>{const[h,m]=String(hm||"0:0").split(":").map(Number);return h*60+(m||0);};
+  const viewings=[]; // {date,start,end,id}
+  cases.filter(c=>c.prep?.viewingSlot&&c.prep?.viewing==="Yes").forEach(c=>{const sl=fullSlot(c.prep);if(!sl)return;const[d,tm]=sl.split("_");const st=toMin(tm);viewings.push({date:d,start:st,end:st+(c.prep?.viewingDuration==="2 HR"?120:60),id:"case:"+c.id});});
+  (calendarBookings||[]).forEach(b=>{if(b.type!=="Viewing Room"||!String(b.slot||"").includes("_"))return;const[d,tm]=b.slot.split("_");const st=toMin(tm);viewings.push({date:d,start:st,end:st+(b.duration==="2 HOURS"?120:60),id:b.id});});
+  // Grey "buffer" cells on the Viewing Room calendar
+  viewings.forEach(v=>{[v.start-VIEW_BUFFER,v.end].forEach(m=>{if(m<0)return;const key=`${v.date}_${Math.floor(m/60)}_${m%60?"half":"full"}_ViewingRoom`;if(!slotMap[key])slotMap[key]={buffer:true};});});
+  // Does a Viewing Room booking (date, start "HH:MM", duration) clash with another viewing or its buffer?
+  function viewingClash(date,startHM,dur,ignoreId){
+    const st=toMin(startHM),en=st+(dur==="2 HOURS"?120:60);
+    return viewings.find(v=>v.date===date&&v.id!==ignoreId&&st<v.end+VIEW_BUFFER&&en>v.start-VIEW_BUFFER)||null;
+  }
+
   const activeCases=cases.filter(c=>c.status==="active"&&!c.checkedOut);
   const casesByFH={};
   activeCases.forEach(c=>{if(!casesByFH[c.funeralHomeId])casesByFH[c.funeralHomeId]=[];casesByFH[c.funeralHomeId].push(c);});
@@ -7053,9 +7067,11 @@ function CalendarView({user,cases,calendarBookings,onAddBooking,onUpdateBooking,
     return bookType;
   }
 
-  const canConfirm=bookSlot&&bookType&&bookDuration&&careType&&(careType==="in-care"?!!selCaseId:(!!selFHId&&notInCareRef.trim().length>0));
+  const bookClash=bookType==="Viewing Room"&&bookSlot&&String(bookSlot).includes("_")?viewingClash(bookSlot.split("_")[0],bookSlot.split("_")[1],bookDuration,editingBooking?.id):null;
+  const canConfirm=!bookClash&&bookSlot&&bookType&&bookDuration&&careType&&(careType==="in-care"?!!selCaseId:(!!selFHId&&notInCareRef.trim().length>0));
 
   async function confirmBooking(){
+    if(bookClash){alert("The Viewing Room needs 30 minutes free before and after every viewing. Please choose another time.");return;}
     if(!canConfirm)return;
     setSaving(true);
     try{
@@ -7176,7 +7192,8 @@ function CalendarView({user,cases,calendarBookings,onAddBooking,onUpdateBooking,
                 const editable=canEditSlot(slot)||(isFD&&slot?.fhId===user.funeralHomeId);
 
                 // Skip continuation slots - handled by rowSpan
-                if(slot?.isContinuation) return <td key={date} style={{padding:0,border:"none"}}/>;
+                if(slot?.isContinuation) return null;
+                if(slot?.buffer) return <td key={date} title="30-minute buffer around a viewing" style={{padding:"2px",backgroundColor:"#f3f4f6",backgroundImage:"repeating-linear-gradient(45deg,#e5e7eb 0,#e5e7eb 4px,transparent 4px,transparent 8px)",fontSize:"9px",textAlign:"center",color:"#9ca3af",fontWeight:"800"}}>BUFFER</td>;
 
                 if(slot){
                   const rowSpan=slot.spanOf||1;
@@ -7241,9 +7258,10 @@ function CalendarView({user,cases,calendarBookings,onAddBooking,onUpdateBooking,
                 {["09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30","13:00","13:30","14:00","14:30","15:00","15:30","16:00","16:30","17:00","17:30","18:00","18:30","19:00","19:30","20:00","20:30"].map(t=>{
                   const cur=bookSlot?bookSlot.split("_")[1]:"";
                   const d=bookSlot?bookSlot.split("_")[0]:today();
+                  const taken=bookType==="Viewing Room"&&!!viewingClash(d,t,bookDuration,editingBooking?.id);
                   return(
-                    <button key={t} type="button" onClick={()=>setBookSlot(`${d}_${t}`)}
-                      className={`py-2 rounded-lg border-2 text-xs font-black uppercase transition ${cur===t?"bg-gray-900 text-white border-gray-900":"bg-white text-gray-600 border-gray-200 hover:border-gray-600"}`}>
+                    <button key={t} type="button" onClick={()=>setBookSlot(`${d}_${t}`)} title={taken?"Not available: viewing or 30-minute buffer":""}
+                      className={`py-2 rounded-lg border-2 text-xs font-black uppercase transition ${cur===t?(taken?"bg-red-600 text-white border-red-600":"bg-gray-900 text-white border-gray-900"):taken?"bg-gray-100 text-gray-300 border-gray-100 line-through":"bg-white text-gray-600 border-gray-200 hover:border-gray-600"}`}>
                       {t}
                     </button>
                   );
@@ -7262,6 +7280,7 @@ function CalendarView({user,cases,calendarBookings,onAddBooking,onUpdateBooking,
                 ))}
               </div>
             </div>
+            {bookClash&&<div className="bg-red-50 border-2 border-red-300 rounded-xl px-4 py-2 mb-3 text-sm font-bold text-red-700">⚠️ Not available. The Viewing Room needs 30 minutes free before and after every viewing. Pick a time that isn't crossed out.</div>}
             {bookSlot&&(
               <div className="bg-gray-50 border border-gray-200 rounded-xl px-4 py-2 mb-3">
                 <span className="text-xs font-black text-gray-500 uppercase">BOOKED: </span>
