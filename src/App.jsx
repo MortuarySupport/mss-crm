@@ -853,11 +853,12 @@ function printNameLabel(cs){
   const e=s=>String(s??"").replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
   const d=v=>v?String(v).slice(0,10).split("-").reverse().join("/"):"—";
   const one=c=>{const first=String(c.firstName||""),sur=String(c.lastName||"").toUpperCase();
-    const longest=Math.max(1,...`${first} ${sur}`.split(/\s+/).map(w=>w.length)),total=`${first} ${sur}`.length;
-    const sz=Math.max(22,Math.min(54,Math.floor(Math.min(380/(longest*0.62),760/(total*0.6)))));
+    // Two lines: SURNAME on top, other names underneath (smaller); each line shrinks to fit the label width
+    const szS=Math.max(16,Math.min(40,Math.floor(380/(Math.max(1,sur.length)*0.6))));
+    const szF=Math.max(12,Math.min(Math.round(szS*0.72),28,Math.floor(380/(Math.max(1,first.length)*0.5))));
     return `<div class="lab">
 <div class="top"><span class="org">NAME LABEL · MSS NSNA</span><span class="ref">${e(c.caseRef)}</span></div>
-<div class="main"><div class="nm" style="font-size:${sz}pt">${e(first)} ${e(sur)}</div><div class="dates">${d(c.dob)} – ${d(c.dod)}</div>
+<div class="main"><div class="nm fit" style="font-size:${szS}pt">${e(sur)}</div>${first?`<div class="nm2 fit" style="font-size:${szF}pt">${e(first)}</div>`:""}<div class="dates">${d(c.dob)} – ${d(c.dod)}</div>
 <div class="fd"><b>FUNERAL DIRECTOR</b>${e(c.funeralHomeName||"")}</div></div>
 </div>`;};
   const html=`<!doctype html><html><head><meta charset="utf-8"><title>${list.length===1?e(list[0].caseRef)+" name label":list.length+" NSNA name labels"}</title><style>
@@ -867,10 +868,10 @@ html,body{margin:0}body{font-family:Helvetica,Arial,sans-serif;color:#000}
 .top{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1.5px solid #888;padding-bottom:3px;font-weight:700}
 .top .org{font-size:10pt;letter-spacing:2px;color:#777}.top .ref{font-size:13pt;letter-spacing:1px}
 .main{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;border:1.2px solid #888;margin-top:8px;padding:10px}
-.nm{font-weight:900;line-height:1.05;overflow-wrap:anywhere}
-.dates{font-size:24pt;font-weight:700;margin-top:14px;letter-spacing:1px}
-.fd{margin-top:16px;font-size:15pt;font-weight:700}.fd b{display:block;font-size:8pt;letter-spacing:2px;color:#777}
-</style></head><body>${list.map(one).join("")}</body></html>`;
+.nm,.nm2{white-space:nowrap;max-width:100%;line-height:1.1}.nm{font-weight:900}.nm2{font-weight:700;margin-top:4px}
+.dates{font-size:20pt;font-weight:700;margin-top:12px;letter-spacing:1px}
+.fd{margin-top:12px;font-size:14pt;font-weight:700}.fd b{display:block;font-size:8pt;letter-spacing:2px;color:#777}
+</style></head><body>${list.map(one).join("")}<script>document.querySelectorAll(".fit").forEach(function(el){var s=parseFloat(el.style.fontSize)||20,w=el.parentNode.clientWidth-4;while(el.scrollWidth>w&&s>8){s-=1;el.style.fontSize=s+"pt";}});<\/script></body></html>`;
   const fr=document.createElement("iframe");
   fr.style.cssText="position:fixed;right:0;bottom:0;width:0;height:0;border:0";
   document.body.appendChild(fr);
