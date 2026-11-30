@@ -1617,6 +1617,32 @@ The Team at Mortuary Support | Lumière
 Phone: 02 8814 5500
 Email: info@mortuarysupport.com.au`;
 
+// Room booking confirmation — goes to the funeral director only
+function buildRoomBookingEmail(b,{deceased,fhName,updated}){
+  const [d,tm]=String(b.slot||"").split("_");
+  const start=new Date(`${d}T${tm||"00:00"}:00`);
+  const mins=b.duration==="2 HOURS"?120:b.duration==="1 HOUR"?60:30;
+  const end=new Date(start.getTime()+mins*60000);
+  const t12=x=>x.toLocaleTimeString("en-AU",{hour:"numeric",minute:"2-digit"});
+  const day=start.toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  const short=start.toLocaleDateString("en-AU",{weekday:"short",day:"numeric",month:"short"});
+  const room=b.type==="Family Meeting Room"?"Family Meeting Room":"Viewing Room";
+  const subject=`${updated?"UPDATED – ":""}${room} booking confirmed – ${deceased} – ${short} ${t12(start)}`;
+  const text=`Hi ${fhName||"there"} Team,
+
+${updated?"[[Your booking has been UPDATED.]] The new details are below.":"Your booking at Mortuary Support Services is confirmed."}
+
+BOOKING
+Room: ${room}
+Deceased: ${deceased}
+Date: ${day}
+Time: ${t12(start)} – ${t12(end)} (${mins===30?"30 minutes":mins/60+" hour"+(mins>60?"s":"")})
+Booked by: ${b.booked_by||"—"}
+
+To change or cancel, use the Calendar in Lumière or call us.${MSS_FOOTER}`;
+  return {subject,text};
+}
+
 function buildCheckInEmail(r) {
   const needsMccd = r.paperwork && (r.paperwork.includes("VOD") || r.paperwork.includes("LE"));
   const mccdWarning = needsMccd ? `\n⚠️ IMPORTANT: Please obtain the MCCD from the doctor and email it through to us — we cannot prepare the deceased until we receive it.\n` : "";
@@ -7029,6 +7055,8 @@ function CalendarView({user,cases,calendarBookings,onAddBooking,onUpdateBooking,
       const fhId=careType==="in-care"?cases.find(c=>c.id===selCaseId)?.funeralHomeId:selFHId;
       const data={slot:bookSlot,type:bookType,duration:bookDuration,funeral_home_id:fhId||null,deceased_label:getBookingLabel(),care_type:careType,case_id:careType==="in-care"?selCaseId:null,not_in_care_ref:careType==="not-in-care"?notInCareRef:null,booked_by:user.name};
 
+      const wasEdit=!!editingBooking;
+      const changed=wasEdit&&(editingBooking.slot!==data.slot||editingBooking.type!==data.type||editingBooking.duration!==data.duration||editingBooking.case_id!==data.case_id||editingBooking.not_in_care_ref!==data.not_in_care_ref);
       if(editingBooking){
         // Update existing booking
         await sb(`calendar_bookings?id=eq.${editingBooking.id}`,{method:"PATCH",body:JSON.stringify(data),prefer:"return=representation"});
@@ -7038,6 +7066,17 @@ function CalendarView({user,cases,calendarBookings,onAddBooking,onUpdateBooking,
         const booking={id:genId(),...data,booked_at:new Date().toISOString()};
         await insertCalendarBooking(booking);
         onAddBooking(booking);
+      }
+      // Email the funeral director (only) a confirmation with the details
+      if((!wasEdit||changed)&&fhId&&fhId!=="OTHER"){
+        const to=getFHContacts(fhId);
+        if(to.length){
+          const cx=careType==="in-care"?cases.find(c=>c.id===selCaseId):null;
+          const deceased=cx?`${cx.firstName||""} ${cx.lastName||""}`.trim()+(cx.caseRef?` (${cx.caseRef})`:""):notInCareRef.trim();
+          const fhName=FUNERAL_HOMES.find(f=>f.id===fhId)?.name||cx?.funeralHomeName||"";
+          const m=buildRoomBookingEmail(data,{deceased,fhName,updated:wasEdit});
+          sendAppEmail(to.join(","),m.subject,m.text).then(ok=>{if(!ok)console.warn("Room booking email not sent");});
+        }
       }
       resetModal();
     }catch(err){alert("Booking error: "+err.message);}
