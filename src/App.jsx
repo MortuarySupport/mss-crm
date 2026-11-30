@@ -1845,6 +1845,7 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
   const [submitted,setSubmitted]=useState(null);
   const [emailOpened,setEmailOpened]=useState(false);
   const [labelPrinted,setLabelPrinted]=useState(false);
+  const submitLock=React.useRef(false);
   const [saving,setSaving]=useState(false);
   useEffect(()=>{if(submitted)window.scrollTo({top:0,behavior:"smooth"});},[submitted]);
   const [scanOpen,setScanOpen]=useState(false);
@@ -2037,8 +2038,14 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
       .filter(r=>r.id!==completing?.id);
   }
   async function submit(force){
+    // Stop a double tap saving the same check-in twice
+    if(submitLock.current)return;
     const e=validate();
     if(Object.keys(e).length){setErrors(e);return;}
+    submitLock.current=true;setSaving(true);
+    try{ await submitInner(force); } finally { submitLock.current=false; setSaving(false); }
+  }
+  async function submitInner(force){
     if(force!==true){const d=await findDuplicates();if(d.length){setDupMatches(d);return;}}
     else if(dupMatches?.length) logActivity(user,"DUPLICATE CHECK-IN OVERRIDE",`Checked in ${form.firstName} ${form.lastName} again (Admin override) — already ${dupMatches.map(m=>m.case_ref).join(", ")}`,"","");
     setDupMatches(null);
