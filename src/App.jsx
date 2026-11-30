@@ -5726,6 +5726,39 @@ function NewCheckInsView({cases,user,onAction}){
  );
 }
 
+// Who has checked out today (or yesterday)
+function CheckOutsTodayView({cases,onAction}){
+  const [day,setDay]=useState(0);
+  const start=new Date();start.setHours(0,0,0,0);start.setDate(start.getDate()-day);
+  const end=new Date(start);end.setDate(end.getDate()+1);
+  const list=cases.filter(c=>{const t=c.checkout?.checkedOutAt&&new Date(c.checkout.checkedOutAt);return t&&t>=start&&t<end&&c.status!=="deleted";})
+    .sort((a,b)=>new Date(b.checkout.checkedOutAt)-new Date(a.checkout.checkedOutAt));
+  const tm=iso=>new Date(iso).toLocaleTimeString("en-AU",{hour:"numeric",minute:"2-digit"});
+  const tab=(d,l)=><button type="button" onClick={()=>setDay(d)} className={"px-4 py-2.5 rounded-xl border-2 text-sm font-black "+(day===d?"bg-gray-900 border-gray-900 text-white":"bg-white border-gray-200 text-gray-700 hover:border-gray-700")}>{l}</button>;
+  return(
+    <div className="max-w-7xl mx-auto px-4 py-4">
+      <h2 className="text-2xl font-black text-gray-900 mb-1">🚐 Check Outs</h2>
+      <p className="text-sm text-gray-500 mb-4">{list.length} checked out {day===0?"today":"yesterday"} · {start.toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long"})}</p>
+      <div className="flex gap-2 mb-4">{tab(0,"Today")}{tab(1,"Yesterday")}</div>
+      {list.length===0&&<p className="text-gray-400 text-center py-12">No check outs {day===0?"today":"yesterday"}.</p>}
+      <div className="space-y-3">
+        {list.map(c=>{const co=c.checkout||{};return(
+          <div key={c.id} className="bg-white border-2 border-blue-300 rounded-2xl p-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="text-lg font-black text-gray-900">{(c.lastName||"").toUpperCase()}, {c.firstName}</div>
+                <div className="text-sm text-gray-500 mt-0.5">{c.caseRef} · {c.funeralHomeName}</div>
+                <div className="text-xs text-gray-500 mt-1"><b>{tm(co.checkedOutAt)}</b>{co.destination?" · to "+co.destination:""}{co.disposition?" · "+co.disposition:""}</div>
+                <div className="text-xs text-gray-400 mt-0.5">Collected by {co.signedName||"—"} · entered by {co.checkedOutBy||"—"}{co.bulk?" · bulk":""}{co.quiet?" (no emails)":""}</div>
+              </div>
+              <button onClick={()=>onAction("mycases")} className="shrink-0 px-4 py-2 rounded-xl bg-blue-600 text-white font-black text-xs uppercase hover:bg-blue-700 transition">MY CASES</button>
+            </div>
+          </div>);})}
+      </div>
+    </div>
+  );
+}
+
 // ─── ADMIN DASHBOARD ──────────────────────────────────────────────────────────
 function AdminDashboard({cases,calendarBookings,onAction,onUpdateCase,isAdmin=true,user}){
   // MSS NSNA deceased in care whose name label hasn't been printed yet
@@ -5761,6 +5794,8 @@ function AdminDashboard({cases,calendarBookings,onAction,onUpdateCase,isAdmin=tr
   const collections=cases.filter(c=>c.status==="active"&&c.prep?.collectionDate===todayStr&&!c.checkedOut);
   
   // Checked out in last 24hrs
+  const midnight=new Date();midnight.setHours(0,0,0,0);
+  const checkOutsToday=cases.filter(c=>c.checkout?.checkedOutAt&&new Date(c.checkout.checkedOutAt)>=midnight&&c.status!=="deleted");
   const recentCheckOuts=cases.filter(c=>c.checkout?.checkedOutAt&&new Date(c.checkout.checkedOutAt)>=past24);
   
   // Prep types (active cases)
@@ -5845,7 +5880,8 @@ function AdminDashboard({cases,calendarBookings,onAction,onUpdateCase,isAdmin=tr
           <StatCard value={newCheckIns.length} label="New Check Ins" color={newCheckIns.length>0?"green":"gray"} onClick={()=>onAction("newcheckins")}/>
           <StatCard value={newRooms.length} label="New Room Requests" color={newRooms.length>0?"blue":"gray"} onClick={()=>onAction("calendar")}
             sub={newRooms.length>0?newRooms.slice(0,4).map(b=>`${b.type==="Family Meeting Room"?"Family Meeting":"Viewing"} ${roomWhen(b)}${b.deceased_label?" — "+b.deceased_label:""}`).join(" · ")+(newRooms.length>4?" …":""):null}/>
-          <StatCard value={recentCheckOuts.length} label="Check Outs" color="blue" onClick={()=>onAction("mycases")}/>
+          <StatCard value={checkOutsToday.length} label="Check Outs Today" color={checkOutsToday.length>0?"blue":"gray"} onClick={()=>onAction("checkoutstoday")}
+            sub={checkOutsToday.length>0?checkOutsToday.slice(0,5).map(c=>`${c.firstName} ${c.lastName}`).join(" · ")+(checkOutsToday.length>5?" …":""):null}/>
           <StatCard value={recentCheckIns.length} label="Active Cases" color="green" onClick={()=>onAction("mortuary")}/>
         </div>
       </div>
@@ -7546,6 +7582,7 @@ export default function App() {
   if(action==="approvals") return wrap(<ApprovalsView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
   if(action==="lockview") return wrap(<ErrorBoundary><LockView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/></ErrorBoundary>);
   if(action==="checkin") return wrap(<CheckInFlow user={user} cases={cases} onComplete={handleComplete} onBack={()=>setAction(null)}/>);
+  if(action==="checkoutstoday") return wrap(<CheckOutsTodayView cases={liveCases} onAction={a=>{setAction(a);}}/>);
   if(action==="newcheckins") return wrap(<NewCheckInsView cases={liveCases} onAction={a=>{setAction(a);}} user={user}/>);
   if(action==="nameplates"&&(isAdmin||isMSS)) return wrap(<NamePlatesView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
   if(action==="leuracerts"&&(isAdmin||isMSS)) return wrap(<LeuraCertsView user={user} cases={liveCases} onBack={()=>setAction(null)}/>);
