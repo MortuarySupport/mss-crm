@@ -6685,7 +6685,7 @@ function DrRefWeekReport(){
       const pubUrl=`${SUPABASE_URL}/storage/v1/object/public/${STORAGE_BUCKET}/${path}`;
       const d2=x=>new Date(x).toLocaleDateString("en-AU",{day:"2-digit",month:"2-digit",year:"numeric"});
       const $=v=>"$"+v.toLocaleString("en-AU",{minimumFractionDigits:2,maximumFractionDigits:2}), tot=done.length*DRREF_FEE;
-      const lines=done.map((n,i)=>`${i+1}. ${nm(n)} – ${n.case_ref||"not yet in care"} – ${n.funeral_home_name||""} – received ${d2(n.answers._drref.receivedAt)} – ${$(DRREF_FEE)}`).join("\n")+(done.length?`\n\nTotal: ${done.length} × ${$(DRREF_FEE)} = ${$(tot)} inc GST (GST ${$(tot/11)})`:"");
+      const lines=done.map((n,i)=>`${i+1}. ${String(n.answers?.lastName||nm(n).split(",")[0]||"").toUpperCase()} – ${n.funeral_home_name||""} – ${d2(n.answers._drref.receivedAt)}`).join("\n")+(done.length?`\n\nTotal: ${done.length} × ${$(DRREF_FEE)} = ${$(tot)} inc GST (GST ${$(tot/11)})`:"");
       const text=`Dear ${drName},
 
 Thank you for your help with our Dr Refs in ${monthLabel}. Attached is the record of every Dr Ref Mortuary Support Services requested from you this month.
