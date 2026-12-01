@@ -6655,6 +6655,57 @@ function DrRefWeekReport(){
     const text=[[`Dr Ref requests ${monthLabel}${docSel?" · "+docSel:""}`],[`Requested: ${list.length}`,`Received: ${got}`],[],H,...R].map(r=>r.map(esc).join(",")).join("\n");
     dl(new Blob(["﻿"+text],{type:"text/csv;charset=utf-8;"}),`MSS_Dr_Ref_Report_${fileTag}.csv`);
   }
+  // Email the month's Dr Ref records (PDF) to the doctor and ask for a tax invoice
+  const [mailBusy,setMailBusy]=useState(false);
+  const drEmail=(()=>{const want=docSel||doctors[0]||"";const hit=(rows||[]).find(n=>doc(n.answers._drref)===want&&n.answers._drref.sentTo);return hit?hit.answers._drref.sentTo:(want==="Dr Geoff Morgans"||!want?"gmorgans@chmc.com.au":"");})();
+  const drName=docSel||doctors[0]||"Dr Geoff Morgans";
+  async function emailDoctor(){
+    if(!docSel&&doctors.length>1)return alert("Choose the doctor first (All doctors ▾).");
+    if(!drEmail)return alert("No email address found for "+drName+".");
+    const done=list.filter(n=>n.answers._drref.receivedAt);
+    if(!done.length&&!window.confirm(`No Dr Refs were received from ${drName} in ${monthLabel}. Email anyway?`))return;
+    if(!window.confirm(`Email the ${monthLabel} Dr Ref records to ${drName} (${drEmail}) and ask for a tax invoice for ${done.length} Dr Ref${done.length===1?"":"s"}?`))return;
+    setMailBusy(true);
+    try{
+      const bytes=await makeDrRefPdf({list,monthLabel,doctor:drName,nm,doc});
+      const path=`reports/drref/MSS_Dr_Ref_Report_${fileTag}_${Date.now()}.pdf`;
+      const up=await fetch(`${SUPABASE_URL}/storage/v1/object/${STORAGE_BUCKET}/${path}`,{method:"POST",headers:{apikey:SUPABASE_KEY,Authorization:`Bearer ${SUPABASE_KEY}`,"Content-Type":"application/pdf","x-upsert":"true"},body:new Blob([bytes],{type:"application/pdf"})});
+      if(!up.ok)throw new Error("Couldn't upload the PDF");
+      const pubUrl=`${SUPABASE_URL}/storage/v1/object/public/${STORAGE_BUCKET}/${path}`;
+      const d2=x=>new Date(x).toLocaleDateString("en-AU",{day:"2-digit",month:"2-digit",year:"numeric"});
+      const lines=done.map((n,i)=>`${i+1}. ${nm(n)} – ${n.case_ref||"not yet in care"} – ${n.funeral_home_name||""} – received ${d2(n.answers._drref.receivedAt)}`).join("\n");
+      const text=`Dear ${drName},
+
+Thank you for your help with our Dr Refs in ${monthLabel}. Attached is the record of every Dr Ref Mortuary Support Services requested from you this month.
+
+SUMMARY – ${monthLabel.toUpperCase()}
+Dr Refs completed: ${done.length}${list.length-done.length?`\nStill waiting: ${list.length-done.length}`:""}
+
+${lines||"None completed this month."}
+
+TAX INVOICE
+Please send us a tax invoice for the ${done.length} Dr Ref${done.length===1?"":"s"} completed in ${monthLabel} so we can arrange payment. Please address it to:
+
+Give Me Just 10 Pty Ltd t/a Mortuary Support Services
+ABN 97 157 761 914
+50/5 Inglewood Place, Norwest NSW 2153
+
+and email it to accounts@mortuarysupport.com.au.
+
+If anything in the list doesn't match your records, please let us know.
+
+Kind regards,
+
+The Team at Mortuary Support | Lumière
+Phone: 02 8814 5500
+Email: info@mortuarysupport.com.au`;
+      const ok=await sendAppEmail(`${drEmail},info@mortuarysupport.com.au`,`Dr Ref records ${monthLabel} – tax invoice request – Mortuary Support Services`,text,[{filename:`MSS Dr Ref Report ${monthLabel}.pdf`,path:pubUrl}]);
+      if(!ok)throw new Error("The email didn't send");
+      logActivity({name:"Admin"},"DR REF REPORT EMAILED",`${monthLabel} → ${drName} (${done.length} Dr Refs)`,"","");
+      alert(`✓ Emailed to ${drName} with the PDF, and a copy to info@`);
+    }catch(e){alert("Couldn't email the doctor: "+(e.message||e));}
+    setMailBusy(false);
+  }
   async function pdfOut(){
     setBusy(true);
     try{const bytes=await makeDrRefPdf({list,monthLabel,doctor:docSel,nm,doc});
@@ -6667,6 +6718,7 @@ function DrRefWeekReport(){
       <div><div className="text-lg font-black">📄 Dr Ref requests — monthly</div><div className="text-xs text-gray-500">By date requested. Download the PDF to send to the doctor, or the CSV to match his invoice.</div></div>
       <div className="flex gap-2">
         <button onClick={pdfOut} disabled={busy||!rows} className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-gray-700 disabled:opacity-40 text-white font-black text-xs uppercase tracking-wide">{busy?"Making PDF…":"⬇ PDF for the doctor"}</button>
+        <button onClick={emailDoctor} disabled={mailBusy||!rows} className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-black text-xs uppercase tracking-wide">{mailBusy?"Sending…":"✉ Email to doctor"}</button>
         <button onClick={csv} disabled={!list.length} className="px-4 py-2 rounded-xl border-2 border-gray-900 disabled:opacity-40 font-black text-xs uppercase tracking-wide">⬇ CSV</button>
       </div>
     </div>
