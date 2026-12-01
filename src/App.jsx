@@ -6587,44 +6587,98 @@ function MyPin({user,users}) {
 
 
 // ─── DR REF WEEKLY REPORT (Mon–Sun), to match the doctor's invoices ─────────
+// Monthly Dr Ref report — on screen, CSV, and a PDF to send to the doctor
+async function makeDrRefPdf({list,monthLabel,doctor,nm,doc}){
+  const {PDFDocument,rgb,StandardFonts}=await import("https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.esm.min.js");
+  const pdf=await PDFDocument.create();
+  const F=await pdf.embedFont(StandardFonts.Helvetica),B=await pdf.embedFont(StandardFonts.HelveticaBold);
+  let logo=null;try{const r=await fetch("/email-logo.png");if(r.ok)logo=await pdf.embedPng(await r.arrayBuffer());}catch(e){}
+  const W=841.89,H=595.28,M=36; // A4 landscape
+  const clean=s=>String(s??"").replace(/[^\x20-\x7E -ÿ–—‘’“”]/g,"");
+  const fit=(s,f,size,w)=>{s=clean(s);if(f.widthOfTextAtSize(s,size)<=w)return s;while(s.length>1&&f.widthOfTextAtSize(s+"…",size)>w)s=s.slice(0,-1);return s+"…";};
+  const d2=x=>x?new Date(x).toLocaleDateString("en-AU",{day:"2-digit",month:"2-digit",year:"numeric"}):"";
+  const cols=[["#",24],["Requested",70],["Received",70],["Deceased",190],["Case ref",80],["Funeral director",170],["Doctor",120],["Status",46]];
+  const got=list.filter(n=>n.answers._drref.receivedAt).length;
+  let page,y,pageNo=0;
+  const header=()=>{page=pdf.addPage([W,H]);pageNo++;y=H-M;
+    if(logo){const lh=26,lw=logo.width*lh/logo.height;page.drawImage(logo,{x:M,y:y-lh,width:lw,height:lh});}
+    page.drawText("Dr Ref Report",{x:W-M-B.widthOfTextAtSize("Dr Ref Report",16),y:y-14,size:16,font:B});
+    page.drawText(clean(monthLabel),{x:W-M-F.widthOfTextAtSize(clean(monthLabel),11),y:y-28,size:11,font:F,color:rgb(.3,.3,.3)});
+    y-=48;
+    if(pageNo===1){
+      page.drawText(clean(doctor?`Prepared for: ${doctor}`:"All doctors"),{x:M,y,size:11,font:B});y-=15;
+      page.drawText(clean(`Medical referee cremation permits requested by Mortuary Support Services in ${monthLabel}.`),{x:M,y,size:9.5,font:F,color:rgb(.3,.3,.3)});y-=14;
+      page.drawText(clean(`Total requested: ${list.length}    Received: ${got}${list.length-got?`    Still waiting: ${list.length-got}`:""}`),{x:M,y,size:10,font:B});y-=20;
+    }
+    let x=M;page.drawRectangle({x:M,y:y-4,width:W-2*M,height:16,color:rgb(.07,.09,.15)});
+    cols.forEach(([h,w])=>{page.drawText(h.toUpperCase(),{x:x+3,y:y+1,size:7.5,font:B,color:rgb(1,1,1)});x+=w;});y-=18;
+  };
+  header();
+  list.forEach((n,i)=>{
+    if(y<M+28){page.drawText(`Page ${pageNo}`,{x:W-M-30,y:M-14,size:8,font:F,color:rgb(.5,.5,.5)});header();}
+    const d=n.answers._drref;
+    const vals=[String(i+1),d2(d.requestedAt),d2(d.receivedAt),nm(n),n.case_ref||"Not yet in care",n.funeral_home_name||"",doc(d)||d.sentTo||"",d.receivedAt?"Received":"Waiting"];
+    if(i%2===1)page.drawRectangle({x:M,y:y-4,width:W-2*M,height:15,color:rgb(.96,.96,.97)});
+    let x=M;vals.forEach((v,k)=>{const w=cols[k][1];page.drawText(fit(v,k===3?B:F,8.5,w-6),{x:x+3,y,size:8.5,font:k===3?B:F,color:k===7&&!d.receivedAt?rgb(.7,.4,0):rgb(0,0,0)});x+=w;});
+    y-=15;
+  });
+  if(!list.length){page.drawText("No Dr Refs requested this month.",{x:M,y,size:10,font:F});}
+  page.drawText(`Page ${pageNo}`,{x:W-M-30,y:M-14,size:8,font:F,color:rgb(.5,.5,.5)});
+  pdf.getPages().forEach(pg=>pg.drawText("Mortuary Support | Lumière · 02 8814 5500 · info@mortuarysupport.com.au",{x:M,y:M-14,size:8,font:F,color:rgb(.5,.5,.5)}));
+  return pdf.save();
+}
 function DrRefWeekReport(){
-  const monday=d=>{const x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x;};
-  const [wk,setWk]=useState(()=>monday(new Date()));
+  const first=d=>{const x=new Date(d);x.setHours(0,0,0,0);x.setDate(1);return x;};
+  const [mo,setMo]=useState(()=>first(new Date()));
   const [rows,setRows]=useState(null);
-  const end=new Date(wk);end.setDate(end.getDate()+7);
-  const sun=new Date(end);sun.setDate(sun.getDate()-1);
-  const dd=d=>d.toLocaleDateString("en-AU",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
+  const [docSel,setDocSel]=useState("");
+  const [busy,setBusy]=useState(false);
+  const end=new Date(mo.getFullYear(),mo.getMonth()+1,1);
+  const monthLabel=mo.toLocaleDateString("en-AU",{month:"long",year:"numeric"});
   const dt=x=>x?new Date(x).toLocaleString("en-AU",{day:"2-digit",month:"2-digit",year:"numeric",hour:"numeric",minute:"2-digit"}):"";
   useEffect(()=>{setRows(null);
-    sb(`second_notes?select=id,deceased_name,case_ref,funeral_home_name,answers&answers->_drref->>requestedAt=gte.${wk.toISOString()}&answers->_drref->>requestedAt=lt.${end.toISOString()}&limit=1000`)
+    sb(`second_notes?select=id,deceased_name,case_ref,funeral_home_name,answers&answers->_drref->>requestedAt=gte.${mo.toISOString()}&answers->_drref->>requestedAt=lt.${end.toISOString()}&limit=2000`)
       .then(r=>setRows((r||[]).filter(n=>n.answers?._drref?.token).sort((a,b)=>String(a.answers._drref.requestedAt).localeCompare(String(b.answers._drref.requestedAt))))).catch(()=>setRows([]));
-  },[wk.getTime()]);
-  const move=n=>setWk(w=>{const x=new Date(w);x.setDate(x.getDate()+7*n);return x;});
+  },[mo.getTime()]);
+  const move=n=>setMo(m=>new Date(m.getFullYear(),m.getMonth()+n,1));
   const nm=n=>n.answers?.lastName?`${String(n.answers.lastName).toUpperCase()}, ${n.answers.firstName||""}`:(n.deceased_name||"");
   const doc=d=>d.referee?.name||d.receivedBy||"";
-  const list=rows||[], got=list.filter(n=>n.answers._drref.receivedAt).length;
+  const doctors=[...new Set((rows||[]).map(n=>doc(n.answers._drref)).filter(Boolean))].sort();
+  const list=(rows||[]).filter(n=>!docSel||doc(n.answers._drref)===docSel);
+  const got=list.filter(n=>n.answers._drref.receivedAt).length;
+  const fileTag=`${mo.getFullYear()}-${String(mo.getMonth()+1).padStart(2,"0")}`;
+  const dl=(blob,name)=>{const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);};
   function csv(){
     const H=["Requested","Deceased","Case Ref","Funeral Director","Requested By","Sent To","Status","Doctor","Received","Signed Online","Queries"];
     const R=list.map(n=>{const d=n.answers._drref;return[dt(d.requestedAt),nm(n),n.case_ref||"Not yet in care",n.funeral_home_name||"",d.requestedBy||"",d.sentTo||"",d.receivedAt?"Received":d.sentAt?"Waiting":"Not sent",doc(d),dt(d.receivedAt),d.signedOnline?"Yes":"",(d.queries||[]).length||""];});
     const esc=v=>`"${String(v??"").replace(/"/g,'""')}"`;
-    const text=[[`Dr Ref requests ${dd(wk)} to ${dd(sun)}`],[`Requested: ${list.length}`,`Received: ${got}`],[],H,...R].map(r=>r.map(esc).join(",")).join("\n");
-    const url=URL.createObjectURL(new Blob(["﻿"+text],{type:"text/csv;charset=utf-8;"})),a=document.createElement("a");
-    const f=d=>d.toLocaleDateString("en-AU",{day:"2-digit",month:"2-digit",year:"numeric"}).replace(/\//g,"-");
-    a.href=url;a.download=`MSS_Dr_Ref_Report_${f(wk)}_to_${f(sun)}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+    const text=[[`Dr Ref requests ${monthLabel}${docSel?" · "+docSel:""}`],[`Requested: ${list.length}`,`Received: ${got}`],[],H,...R].map(r=>r.map(esc).join(",")).join("\n");
+    dl(new Blob(["﻿"+text],{type:"text/csv;charset=utf-8;"}),`MSS_Dr_Ref_Report_${fileTag}.csv`);
+  }
+  async function pdfOut(){
+    setBusy(true);
+    try{const bytes=await makeDrRefPdf({list,monthLabel,doctor:docSel,nm,doc});
+      dl(new Blob([bytes],{type:"application/pdf"}),`MSS_Dr_Ref_Report_${fileTag}${docSel?"_"+docSel.replace(/[^A-Za-z]+/g,"_"):""}.pdf`);}
+    catch(e){alert("Couldn't make the PDF: "+(e.message||e));}
+    setBusy(false);
   }
   return(<div className="bg-white border border-gray-200 rounded-2xl p-5 mb-6">
     <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-      <div><div className="text-lg font-black">📄 Dr Ref requests — weekly</div><div className="text-xs text-gray-500">Monday to Sunday, by date requested. Match against the doctor's invoice.</div></div>
-      <button onClick={csv} disabled={!list.length} className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-gray-700 disabled:opacity-40 text-white font-black text-xs uppercase tracking-wide">⬇ Download CSV</button>
+      <div><div className="text-lg font-black">📄 Dr Ref requests — monthly</div><div className="text-xs text-gray-500">By date requested. Download the PDF to send to the doctor, or the CSV to match his invoice.</div></div>
+      <div className="flex gap-2">
+        <button onClick={pdfOut} disabled={busy||!rows} className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-gray-700 disabled:opacity-40 text-white font-black text-xs uppercase tracking-wide">{busy?"Making PDF…":"⬇ PDF for the doctor"}</button>
+        <button onClick={csv} disabled={!list.length} className="px-4 py-2 rounded-xl border-2 border-gray-900 disabled:opacity-40 font-black text-xs uppercase tracking-wide">⬇ CSV</button>
+      </div>
     </div>
-    <div className="flex items-center gap-2 mb-4">
+    <div className="flex flex-wrap items-center gap-2 mb-4">
       <button onClick={()=>move(-1)} className="px-3 py-2 rounded-xl border-2 border-gray-300 hover:border-gray-700 font-black text-sm">‹</button>
-      <div className="flex-1 text-center font-black text-sm">{dd(wk)} – {dd(sun)}</div>
+      <div className="flex-1 text-center font-black text-sm min-w-[140px]">{monthLabel}</div>
       <button onClick={()=>move(1)} className="px-3 py-2 rounded-xl border-2 border-gray-300 hover:border-gray-700 font-black text-sm">›</button>
-      <button onClick={()=>setWk(monday(new Date()))} className="px-3 py-2 rounded-xl border-2 border-gray-300 hover:border-gray-700 font-black text-xs uppercase">This week</button>
+      <button onClick={()=>setMo(first(new Date()))} className="px-3 py-2 rounded-xl border-2 border-gray-300 hover:border-gray-700 font-black text-xs uppercase">This month</button>
+      <select value={docSel} onChange={e=>setDocSel(e.target.value)} className="px-3 py-2 rounded-xl border-2 border-gray-300 text-sm font-bold"><option value="">All doctors</option>{doctors.map(d=><option key={d} value={d}>{d}</option>)}</select>
     </div>
     <div className="flex gap-3 mb-3 text-sm"><span className="font-black">{list.length} requested</span><span className="text-green-700 font-black">{got} received</span>{list.length-got>0&&<span className="text-amber-700 font-black">{list.length-got} waiting</span>}</div>
-    {rows===null?<p className="text-sm text-gray-400">Loading…</p>:!list.length?<p className="text-sm text-gray-400">No Dr Refs requested this week.</p>:
+    {rows===null?<p className="text-sm text-gray-400">Loading…</p>:!list.length?<p className="text-sm text-gray-400">No Dr Refs requested this month.</p>:
     <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase tracking-wider text-gray-500 border-b">
       <th className="py-2 pr-3">Requested</th><th className="pr-3">Deceased</th><th className="pr-3">Case</th><th className="pr-3">Funeral director</th><th className="pr-3">Doctor</th><th className="pr-3">Status</th></tr></thead>
       <tbody>{list.map(n=>{const d=n.answers._drref;return(<tr key={n.id} className="border-b border-gray-100">
