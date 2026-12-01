@@ -586,6 +586,23 @@ function ApprovalsView({user,cases,onUpdateCase,onBack}){
   const pendingCases=cases.filter(c=>c.checkedOut&&c.status==="pending-lock")
     .sort((a,b)=>new Date(b.checkout?.checkedOutAt||0)-new Date(a.checkout?.checkedOutAt||0));
 
+  const [sel,setSel]=useState([]);const [bulkBusy,setBulkBusy]=useState("");
+  const selCases=pendingCases.filter(c=>sel.includes(c.id));
+  async function approveSelected(list){
+    const todo=Array.isArray(list)?list:selCases;
+    if(!todo.length)return;
+    if(!window.confirm(`Approve ${todo.length===pendingCases.length&&todo.length>1?"ALL ":""}${todo.length} case${todo.length>1?"s":""} and email each job card to accounts?`))return;
+    const fails=[];let i=0;
+    for(const c of todo){i++;setBulkBusy(`Approving ${i} of ${todo.length}…`);
+      try{await updateCase(c.id,{status:"approved"});onUpdateCase(c.id,{status:"approved"});
+        const ok=await sendAppEmail("accounts@mortuarysupport.com.au",`Job Card — ${c.firstName} ${c.lastName} — ${c.caseRef}`,buildApproveEmail(c,c.prep||{},c.billable||{},c.otherUsed||{}));
+        logActivity(user,"✔️ APPROVED",`${c.firstName} ${c.lastName} (bulk)`,c.caseRef,c.id);
+        if(!ok)fails.push(`${c.firstName} ${c.lastName}: approved, but the job card email didn't send`);
+      }catch(err){fails.push(`${c.firstName} ${c.lastName}: ${err.message}`);}}
+    setBulkBusy("");setSel([]);
+    alert(fails.length?`Done, with problems:\n\n${fails.join("\n")}`:`✓ ${todo.length} approved — job cards emailed to accounts`);
+  }
+
   async function approveCase(c){
     try{
       await updateCase(c.id,{status:"approved"});
@@ -610,14 +627,21 @@ function ApprovalsView({user,cases,onUpdateCase,onBack}){
           <p className="text-green-700 font-black uppercase">All cases approved</p>
         </div>
       )}
+      {pendingCases.length>0&&<div className="flex flex-wrap items-center gap-2 mb-4">
+        <button type="button" disabled={!!bulkBusy} onClick={()=>approveSelected(pendingCases)} className="px-5 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-black uppercase disabled:opacity-50">{bulkBusy||`✓ Approve all (${pendingCases.length})`}</button>
+        <button type="button" onClick={()=>setSel(sel.length===pendingCases.length?[]:pendingCases.map(c=>c.id))} className="px-4 py-2.5 rounded-xl border-2 border-gray-900 text-xs font-black uppercase">{sel.length===pendingCases.length?"Clear all":"☑ Select all"}</button>
+        {sel.length>0&&<button type="button" disabled={!!bulkBusy} onClick={()=>approveSelected()} className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black uppercase disabled:opacity-50">{bulkBusy||`✓ Approve ${sel.length} selected & send job cards`}</button>}
+      </div>}
       <div className="space-y-4">
-        {pendingCases.map(c=>(
-          <div key={c.id} className="bg-white border border-gray-200 rounded-2xl p-5">
+        {pendingCases.map(c=>{const on=sel.includes(c.id);return(
+          <div key={c.id} className={"bg-white border-2 rounded-2xl p-5 "+(on?"border-blue-600":"border-gray-200")}>
             <div className="flex items-start justify-between mb-3">
+              <div className="flex items-start gap-3">
+                <button type="button" onClick={()=>setSel(v=>on?v.filter(x=>x!==c.id):[...v,c.id])} aria-label="Select" className={"w-8 h-8 shrink-0 rounded-lg border-2 flex items-center justify-center font-black "+(on?"bg-blue-600 border-blue-600 text-white":"bg-white border-gray-300 text-transparent")}>✓</button>
               <div>
                 <div className="flex items-center gap-2"><div className="text-xl font-black text-gray-900 uppercase">{(c.lastName||"").toUpperCase()}, {c.firstName}</div><CasePresenceDot caseId={c.id} currentUserId={user?.id||user?.name}/></div>
                 <div className="text-xs font-bold text-gray-400 uppercase mt-1">{c.caseRef} · {c.funeralHomeName} · Checked Out: {fmtDTDay(c.checkout?.checkedOutAt)}</div>
-              </div>
+              </div></div>
               <span className="text-xs bg-amber-100 text-amber-700 border border-amber-300 rounded-full px-2 py-0.5 font-black uppercase flex-shrink-0">Pending</span>
             </div>
             <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-gray-500 mb-4">
@@ -631,8 +655,7 @@ function ApprovalsView({user,cases,onUpdateCase,onBack}){
               className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-sm uppercase tracking-wide transition">
               ✓ APPROVE & SEND JOB CARD
             </button>
-          </div>
-        ))}
+          </div>);})}
       </div>
     </div>
   );
