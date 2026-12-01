@@ -6664,7 +6664,6 @@ function DrRefWeekReport(){
     if(!drEmail)return alert("No email address found for "+drName+".");
     const done=list.filter(n=>n.answers._drref.receivedAt);
     if(!done.length&&!window.confirm(`No Dr Refs were received from ${drName} in ${monthLabel}. Email anyway?`))return;
-    if(!window.confirm(`Email the ${monthLabel} Dr Ref records to ${drName} (${drEmail}) and ask for a tax invoice for ${done.length} Dr Ref${done.length===1?"":"s"}?`))return;
     setMailBusy(true);
     try{
       const bytes=await makeDrRefPdf({list,monthLabel,doctor:drName,nm,doc});
@@ -6699,11 +6698,19 @@ Kind regards,
 The Team at Mortuary Support | Lumière
 Phone: 02 8814 5500
 Email: info@mortuarysupport.com.au`;
-      const ok=await sendAppEmail(`${drEmail},info@mortuarysupport.com.au`,`Dr Ref records ${monthLabel} – tax invoice request – Mortuary Support Services`,text,[{filename:`MSS Dr Ref Report ${monthLabel}.pdf`,path:pubUrl}]);
+      // Show it first: nothing is sent until Send is tapped
+      setPreview({to:drEmail,name:drName,subject:`Dr Ref records ${monthLabel} – tax invoice request – Mortuary Support Services`,text,pdfUrl:pubUrl,count:done.length});
+    }catch(e){alert("Couldn't prepare the email: "+(e.message||e));}
+    setMailBusy(false);
+  }
+  const [preview,setPreview]=useState(null);
+  async function sendPreview(){
+    const pv=preview;setMailBusy(true);
+    try{const ok=await sendAppEmail(`${pv.to},info@mortuarysupport.com.au`,pv.subject,pv.text,[{filename:`MSS Dr Ref Report ${monthLabel}.pdf`,path:pv.pdfUrl}]);
       if(!ok)throw new Error("The email didn't send");
-      logActivity({name:"Admin"},"DR REF REPORT EMAILED",`${monthLabel} → ${drName} (${done.length} Dr Refs)`,"","");
-      alert(`✓ Emailed to ${drName} with the PDF, and a copy to info@`);
-    }catch(e){alert("Couldn't email the doctor: "+(e.message||e));}
+      logActivity({name:"Admin"},"DR REF REPORT EMAILED",`${monthLabel} → ${pv.name} (${pv.count} Dr Refs)`,"","");
+      setPreview(null);alert(`✓ Emailed to ${pv.name} with the PDF, and a copy to info@`);}
+    catch(e){alert("Couldn't email the doctor: "+(e.message||e));}
     setMailBusy(false);
   }
   async function pdfOut(){
@@ -6714,11 +6721,28 @@ Email: info@mortuarysupport.com.au`;
     setBusy(false);
   }
   return(<div className="bg-white border border-gray-200 rounded-2xl p-5 mb-6">
+    {preview&&<div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={()=>!mailBusy&&setPreview(null)}>
+      <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto p-5" onClick={e=>e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-3"><div className="text-lg font-black">✉ Check the email before it goes</div><button type="button" onClick={()=>setPreview(null)} disabled={mailBusy} className="text-sm font-bold text-gray-500">✕</button></div>
+        <div className="text-sm space-y-1 mb-3 bg-gray-50 rounded-xl p-3">
+          <div><span className="text-gray-500 font-bold w-20 inline-block">To</span>{preview.name} &lt;{preview.to}&gt;</div>
+          <div><span className="text-gray-500 font-bold w-20 inline-block">Copy</span>info@mortuarysupport.com.au</div>
+          <div><span className="text-gray-500 font-bold w-20 inline-block">Subject</span><b>{preview.subject}</b></div>
+          <div><span className="text-gray-500 font-bold w-20 inline-block">Attached</span><a href={preview.pdfUrl} target="_blank" rel="noreferrer" className="text-blue-700 font-black underline">📄 MSS Dr Ref Report {monthLabel}.pdf — open</a></div>
+        </div>
+        <label className="text-xs font-black uppercase text-gray-500">Message (you can edit it)</label>
+        <textarea value={preview.text} onChange={e=>setPreview({...preview,text:e.target.value})} rows={18} className="w-full border-2 border-gray-200 rounded-xl p-3 text-sm font-mono focus:border-gray-900 outline-none mt-1"/>
+        <div className="flex gap-2 mt-3">
+          <button type="button" disabled={mailBusy} onClick={sendPreview} className="flex-1 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black uppercase disabled:opacity-50">{mailBusy?"Sending…":`✉ Send to ${preview.name}`}</button>
+          <button type="button" disabled={mailBusy} onClick={()=>setPreview(null)} className="px-5 py-3 rounded-xl border-2 border-gray-300 font-black uppercase text-sm">Cancel</button>
+        </div>
+        <p className="text-xs text-gray-400 mt-2">Nothing is sent until you tap Send.</p>
+      </div></div>}
     <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
       <div><div className="text-lg font-black">📄 Dr Ref requests — monthly</div><div className="text-xs text-gray-500">By date requested. Download the PDF to send to the doctor, or the CSV to match his invoice.</div></div>
       <div className="flex gap-2">
         <button onClick={pdfOut} disabled={busy||!rows} className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-gray-700 disabled:opacity-40 text-white font-black text-xs uppercase tracking-wide">{busy?"Making PDF…":"⬇ PDF for the doctor"}</button>
-        <button onClick={emailDoctor} disabled={mailBusy||!rows} className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-black text-xs uppercase tracking-wide">{mailBusy?"Sending…":"✉ Email to doctor"}</button>
+        <button onClick={emailDoctor} disabled={mailBusy||!rows} className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-black text-xs uppercase tracking-wide">{mailBusy&&!preview?"Preparing…":"✉ Email to doctor"}</button>
         <button onClick={csv} disabled={!list.length} className="px-4 py-2 rounded-xl border-2 border-gray-900 disabled:opacity-40 font-black text-xs uppercase tracking-wide">⬇ CSV</button>
       </div>
     </div>
