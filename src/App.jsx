@@ -588,19 +588,19 @@ function ApprovalsView({user,cases,onUpdateCase,onBack}){
 
   const [sel,setSel]=useState([]);const [bulkBusy,setBulkBusy]=useState("");
   const selCases=pendingCases.filter(c=>sel.includes(c.id));
-  async function approveSelected(list){
+  async function approveSelected(list,quiet){
     const todo=Array.isArray(list)?list:selCases;
     if(!todo.length)return;
-    if(!window.confirm(`Approve ${todo.length===pendingCases.length&&todo.length>1?"ALL ":""}${todo.length} case${todo.length>1?"s":""} and email each job card to accounts?`))return;
+    if(!window.confirm(`Approve ${todo.length===pendingCases.length&&todo.length>1?"ALL ":""}${todo.length} case${todo.length>1?"s":""}${quiet?" ONLY?\n\nNo job card emails will be sent to accounts.":" and email each job card to accounts?"}`))return;
     const fails=[];let i=0;
     for(const c of todo){i++;setBulkBusy(`Approving ${i} of ${todo.length}…`);
       try{await updateCase(c.id,{status:"approved"});onUpdateCase(c.id,{status:"approved"});
-        const ok=await sendAppEmail("accounts@mortuarysupport.com.au",`Job Card — ${c.firstName} ${c.lastName} — ${c.caseRef}`,buildApproveEmail(c,c.prep||{},c.billable||{},c.otherUsed||{}));
-        logActivity(user,"✔️ APPROVED",`${c.firstName} ${c.lastName} (bulk)`,c.caseRef,c.id);
+        const ok=quiet?true:await sendAppEmail("accounts@mortuarysupport.com.au",`Job Card — ${c.firstName} ${c.lastName} — ${c.caseRef}`,buildApproveEmail(c,c.prep||{},c.billable||{},c.otherUsed||{}));
+        logActivity(user,"✔️ APPROVED",`${c.firstName} ${c.lastName} (bulk${quiet?", no email":""})`,c.caseRef,c.id);
         if(!ok)fails.push(`${c.firstName} ${c.lastName}: approved, but the job card email didn't send`);
       }catch(err){fails.push(`${c.firstName} ${c.lastName}: ${err.message}`);}}
     setBulkBusy("");setSel([]);
-    alert(fails.length?`Done, with problems:\n\n${fails.join("\n")}`:`✓ ${todo.length} approved — job cards emailed to accounts`);
+    alert(fails.length?`Done, with problems:\n\n${fails.join("\n")}`:(quiet?`✓ ${todo.length} approved — no emails sent`:`✓ ${todo.length} approved — job cards emailed to accounts`));
   }
 
   async function approveCase(c){
@@ -629,6 +629,7 @@ function ApprovalsView({user,cases,onUpdateCase,onBack}){
       )}
       {pendingCases.length>0&&<div className="flex flex-wrap items-center gap-2 mb-4">
         <button type="button" disabled={!!bulkBusy} onClick={()=>approveSelected(pendingCases)} className="px-5 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-black uppercase disabled:opacity-50">{bulkBusy||`✓ Approve all (${pendingCases.length})`}</button>
+        <button type="button" disabled={!!bulkBusy} onClick={()=>approveSelected(sel.length?selCases:pendingCases,true)} className="px-4 py-2.5 rounded-xl border-2 border-gray-900 text-gray-900 hover:bg-gray-100 text-xs font-black uppercase disabled:opacity-50">{sel.length?`Approve ${sel.length} selected only — no emails`:`Approve all only — no emails`}</button>
         <button type="button" onClick={()=>setSel(sel.length===pendingCases.length?[]:pendingCases.map(c=>c.id))} className="px-4 py-2.5 rounded-xl border-2 border-gray-900 text-xs font-black uppercase">{sel.length===pendingCases.length?"Clear all":"☑ Select all"}</button>
         {sel.length>0&&<button type="button" disabled={!!bulkBusy} onClick={()=>approveSelected()} className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black uppercase disabled:opacity-50">{bulkBusy||`✓ Approve ${sel.length} selected & send job cards`}</button>}
       </div>}
