@@ -6588,6 +6588,7 @@ function MyPin({user,users}) {
 
 // ─── DR REF WEEKLY REPORT (Mon–Sun), to match the doctor's invoices ─────────
 // Monthly Dr Ref report — on screen, CSV, and a PDF to send to the doctor
+const DRREF_FEE=50; // $ per Dr Ref, inc GST
 async function makeDrRefPdf({list,monthLabel,doctor,nm,doc}){
   const {PDFDocument,rgb,StandardFonts}=await import("https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.esm.min.js");
   const pdf=await PDFDocument.create();
@@ -6597,7 +6598,8 @@ async function makeDrRefPdf({list,monthLabel,doctor,nm,doc}){
   const clean=s=>String(s??"").replace(/[^\x20-\x7E -ÿ–—‘’“”]/g,"");
   const fit=(s,f,size,w)=>{s=clean(s);if(f.widthOfTextAtSize(s,size)<=w)return s;while(s.length>1&&f.widthOfTextAtSize(s+"…",size)>w)s=s.slice(0,-1);return s+"…";};
   const d2=x=>x?new Date(x).toLocaleDateString("en-AU",{day:"2-digit",month:"2-digit",year:"numeric"}):"";
-  const cols=[["#",24],["Requested",70],["Received",70],["Deceased",190],["Case ref",80],["Funeral director",170],["Doctor",120],["Status",46]];
+  const FEE=DRREF_FEE, money=v=>"$"+v.toLocaleString("en-AU",{minimumFractionDigits:2,maximumFractionDigits:2});
+  const cols=[["#",22],["Requested",66],["Received",66],["Deceased",178],["Case ref",72],["Funeral director",156],["Doctor",112],["Status",46],["Amount",52]];
   const got=list.filter(n=>n.answers._drref.receivedAt).length;
   let page,y,pageNo=0;
   const header=()=>{page=pdf.addPage([W,H]);pageNo++;y=H-M;
@@ -6617,12 +6619,22 @@ async function makeDrRefPdf({list,monthLabel,doctor,nm,doc}){
   list.forEach((n,i)=>{
     if(y<M+28){page.drawText(`Page ${pageNo}`,{x:W-M-30,y:M-14,size:8,font:F,color:rgb(.5,.5,.5)});header();}
     const d=n.answers._drref;
-    const vals=[String(i+1),d2(d.requestedAt),d2(d.receivedAt),nm(n),n.case_ref||"Not yet in care",n.funeral_home_name||"",doc(d)||d.sentTo||"",d.receivedAt?"Received":"Waiting"];
+    const vals=[String(i+1),d2(d.requestedAt),d2(d.receivedAt),nm(n),n.case_ref||"Not yet in care",n.funeral_home_name||"",doc(d)||d.sentTo||"",d.receivedAt?"Received":"Waiting",d.receivedAt?money(FEE):"—"];
     if(i%2===1)page.drawRectangle({x:M,y:y-4,width:W-2*M,height:15,color:rgb(.96,.96,.97)});
-    let x=M;vals.forEach((v,k)=>{const w=cols[k][1];page.drawText(fit(v,k===3?B:F,8.5,w-6),{x:x+3,y,size:8.5,font:k===3?B:F,color:k===7&&!d.receivedAt?rgb(.7,.4,0):rgb(0,0,0)});x+=w;});
+    let x=M;vals.forEach((v,k)=>{const w=cols[k][1],s=fit(v,k===3?B:F,8.5,w-6),f=k===3?B:F;page.drawText(s,{x:k===8?x+w-3-f.widthOfTextAtSize(s,8.5):x+3,y,size:8.5,font:f,color:k===7&&!d.receivedAt?rgb(.7,.4,0):rgb(0,0,0)});x+=w;});
     y-=15;
   });
-  if(!list.length){page.drawText("No Dr Refs requested this month.",{x:M,y,size:10,font:F});}
+  if(!list.length){page.drawText("No Dr Refs requested this month.",{x:M,y,size:10,font:F});y-=15;}
+  // Totals: $50 inc GST for each Dr Ref received
+  if(y<M+80){page.drawText(`Page ${pageNo}`,{x:W-M-30,y:M-14,size:8,font:F,color:rgb(.5,.5,.5)});page=pdf.addPage([W,H]);pageNo++;y=H-M-20;}
+  const total=got*FEE, gst=total/11;
+  const bx=W-M-230; y-=10;
+  page.drawLine({start:{x:bx,y:y+8},end:{x:W-M,y:y+8},thickness:1,color:rgb(.07,.09,.15)});
+  const tl=(l,v,bold,dy)=>{const f=bold?B:F,sz=bold?11:9.5;page.drawText(l,{x:bx+3,y,size:sz,font:f});page.drawText(v,{x:W-M-3-f.widthOfTextAtSize(v,sz),y,size:sz,font:f});y-=dy;};
+  tl(`Dr Refs received: ${got} × ${money(FEE)}`,"",false,14);
+  tl("Total (inc GST)",money(total),true,14);
+  tl("Includes GST of",money(gst),false,14);
+  tl("Amount excluding GST",money(total-gst),false,14);
   page.drawText(`Page ${pageNo}`,{x:W-M-30,y:M-14,size:8,font:F,color:rgb(.5,.5,.5)});
   pdf.getPages().forEach(pg=>pg.drawText("Mortuary Support | Lumière · 02 8814 5500 · info@mortuarysupport.com.au",{x:M,y:M-14,size:8,font:F,color:rgb(.5,.5,.5)}));
   return pdf.save();
@@ -6672,7 +6684,8 @@ function DrRefWeekReport(){
       if(!up.ok)throw new Error("Couldn't upload the PDF");
       const pubUrl=`${SUPABASE_URL}/storage/v1/object/public/${STORAGE_BUCKET}/${path}`;
       const d2=x=>new Date(x).toLocaleDateString("en-AU",{day:"2-digit",month:"2-digit",year:"numeric"});
-      const lines=done.map((n,i)=>`${i+1}. ${nm(n)} – ${n.case_ref||"not yet in care"} – ${n.funeral_home_name||""} – received ${d2(n.answers._drref.receivedAt)}`).join("\n");
+      const $=v=>"$"+v.toLocaleString("en-AU",{minimumFractionDigits:2,maximumFractionDigits:2}), tot=done.length*DRREF_FEE;
+      const lines=done.map((n,i)=>`${i+1}. ${nm(n)} – ${n.case_ref||"not yet in care"} – ${n.funeral_home_name||""} – received ${d2(n.answers._drref.receivedAt)} – ${$(DRREF_FEE)}`).join("\n")+(done.length?`\n\nTotal: ${done.length} × ${$(DRREF_FEE)} = ${$(tot)} inc GST (GST ${$(tot/11)})`:"");
       const text=`Dear ${drName},
 
 Thank you for your help with our Dr Refs in ${monthLabel}. Attached is the record of every Dr Ref Mortuary Support Services requested from you this month.
@@ -6683,7 +6696,7 @@ Dr Refs completed: ${done.length}${list.length-done.length?`\nStill waiting: ${l
 ${lines||"None completed this month."}
 
 TAX INVOICE
-Please send us a tax invoice for the ${done.length} Dr Ref${done.length===1?"":"s"} completed in ${monthLabel} so we can arrange payment. Please address it to:
+Please send us a tax invoice for the ${done.length} Dr Ref${done.length===1?"":"s"} completed in ${monthLabel}, totalling ${$(tot)} inc GST (${$(DRREF_FEE)} each), so we can arrange payment. Please address it to:
 
 Give Me Just 10 Pty Ltd t/a Mortuary Support Services
 ABN 97 157 761 914
@@ -6753,7 +6766,7 @@ Email: info@mortuarysupport.com.au`;
       <button onClick={()=>setMo(first(new Date()))} className="px-3 py-2 rounded-xl border-2 border-gray-300 hover:border-gray-700 font-black text-xs uppercase">This month</button>
       <select value={docSel} onChange={e=>setDocSel(e.target.value)} className="px-3 py-2 rounded-xl border-2 border-gray-300 text-sm font-bold"><option value="">All doctors</option>{doctors.map(d=><option key={d} value={d}>{d}</option>)}</select>
     </div>
-    <div className="flex gap-3 mb-3 text-sm"><span className="font-black">{list.length} requested</span><span className="text-green-700 font-black">{got} received</span>{list.length-got>0&&<span className="text-amber-700 font-black">{list.length-got} waiting</span>}</div>
+    <div className="flex gap-3 mb-3 text-sm"><span className="font-black">{list.length} requested</span><span className="text-green-700 font-black">{got} received</span>{list.length-got>0&&<span className="text-amber-700 font-black">{list.length-got} waiting</span>}<span className="font-black ml-auto">To pay: ${(got*DRREF_FEE).toLocaleString("en-AU",{minimumFractionDigits:2})} inc GST <span className="font-normal text-gray-500">({got} × ${DRREF_FEE})</span></span></div>
     {rows===null?<p className="text-sm text-gray-400">Loading…</p>:!list.length?<p className="text-sm text-gray-400">No Dr Refs requested this month.</p>:
     <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-[11px] uppercase tracking-wider text-gray-500 border-b">
       <th className="py-2 pr-3">Requested</th><th className="pr-3">Deceased</th><th className="pr-3">Case</th><th className="pr-3">Funeral director</th><th className="pr-3">Doctor</th><th className="pr-3">Status</th></tr></thead>
