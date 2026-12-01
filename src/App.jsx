@@ -379,6 +379,8 @@ function twoWeeksAgo() { const d=new Date(); d.setDate(d.getDate()-14); return d
 
 // Map DB row to app case format
 let _lastCaseSync=null; // newest updated_at seen, so refreshes only fetch what changed
+// Pacemaker flag lives in prep (prep.pacemaker); prep.pacemakerRemoved = "YES" once removed / "NO" while still fitted
+const hasPace=c=>!!(c&&(c.pacemaker===true||c.prep?.pacemaker===true||c.prep?.pacemaker==="Yes"));
 function dbToCase(row) {
   if(row.updated_at&&(!_lastCaseSync||row.updated_at>_lastCaseSync))_lastCaseSync=row.updated_at;
   return {
@@ -838,7 +840,7 @@ function printCaseLabel(c,kinds){
   const e=s=>String(s??"").replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
   const d=v=>v?String(v).slice(0,10).split("-").reverse().join("/"):"—";
   const inAt=c.checkedInAt?new Date(c.checkedInAt).toLocaleString("en-AU",{timeZone:"Australia/Sydney",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false}):"—";
-  const pace=c.pacemaker||c.prep?.pacemaker===true||c.prep?.pacemaker==="Yes";
+  const pace=hasPace(c)&&c.prep?.pacemakerRemoved!=="YES";
   const vals=c.valuables&&c.valuables!=="Nil"?c.valuables:"NIL";
   const sur=String(c.lastName||"");const longest=Math.max(1,...sur.split(/[\s-]+/).map(w=>w.length));const surSize=Math.max(16,Math.min(40,Math.floor(165/(longest*0.72))));
   const html=`<!doctype html><html><head><meta charset="utf-8"><title>${e(c.caseRef)}</title><style>
@@ -1141,7 +1143,9 @@ function CaseViewCard({c,isAdmin,onSave,user,onFHChanged}) {
   return (
     <div className={"rounded-2xl p-4 "+(isInfectious?"bg-red-50 border-2 border-red-500":"bg-white border border-gray-200")}>
       {isInfectious&&<div className="flex items-center gap-2 mb-3 bg-red-600 text-white rounded-xl px-3 py-2"><span className="text-base">⚠️</span><span className="text-sm font-black uppercase tracking-wide">☣ INFECTIOUS CASE — TAKE PRECAUTIONS</span></div>}
-      {c.pacemaker&&<div className="flex items-center gap-2 mb-3 bg-amber-500 text-white rounded-xl px-3 py-2"><span className="text-base">⚡</span><span className="text-sm font-black uppercase tracking-wide">PACEMAKER FITTED — REMOVAL REQUIRED</span></div>}
+      {hasPace(c)&&(c.prep?.pacemakerRemoved==="YES"
+        ?<div className="flex items-center gap-2 mb-3 bg-green-600 text-white rounded-xl px-3 py-2"><span className="text-base">✓</span><span className="text-sm font-black uppercase tracking-wide">PACEMAKER REMOVED</span></div>
+        :<div className="flex items-center gap-2 mb-3 bg-amber-500 text-white rounded-xl px-3 py-2"><span className="text-base">⚡</span><span className="text-sm font-black uppercase tracking-wide">PACEMAKER FITTED — REMOVAL REQUIRED</span></div>)}
       <div style={{display:"flex",flexDirection:"column",gap:"8px"}}>
         <div style={{width:"100%",minWidth:0}}>
           <div className="font-black text-gray-900 mb-1" style={{fontSize:"clamp(14px,4vw,22px)",wordBreak:"break-all",overflowWrap:"anywhere"}}>
@@ -2092,7 +2096,7 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
       checkedInBy:user.name,checkedInRole:checkinRole,
       checkedInAt:new Date().toISOString(),
       status:part?"part":"active",prepStatus:"not-started",step:1,checkedOut:false,
-      prep:{...(completing?.prep||{}),infectious:form.infectious||completing?.prep?.infectious||"",...(form.transferTime?{transferTime:form.transferTime}:{}),...(partInfo?{partCheckIn:partInfo}:{})},billable:completing?.billable||{},otherUsed:completing?.otherUsed||{},statusItems:completing?.statusItems||{},
+      prep:{...(completing?.prep||{}),infectious:form.infectious||completing?.prep?.infectious||"",...(form.pacemaker?{pacemaker:true,pacemakerRemoved:completing?.prep?.pacemakerRemoved||"NO"}:{}),...(form.transferTime?{transferTime:form.transferTime}:{}),...(partInfo?{partCheckIn:partInfo}:{})},billable:completing?.billable||{},otherUsed:completing?.otherUsed||{},statusItems:completing?.statusItems||{},
     };
     try {
       if(completing){await updateCase(record.id,caseToDb(record));}
@@ -3488,7 +3492,7 @@ function MortuaryFlow({user,cases,onUpdateCase,onBack}) {
       <JobSheet isAdmin={user?.role==="admin"} c={c} prep={prep} billable={billable} upd={upd} handleStatus={handleStatus} onPacemaker={()=>setShowPacemakerCert(true)} onAcceptChanges={async()=>{try{await updateCase(c.id,caseToDb({...c,pendingChanges:[]}));onUpdateCase(c.id,{pendingChanges:[]});setSelCase(p=>p?.id===c.id?{...p,pendingChanges:[]}:p);}catch(err){alert("Error: "+err.message);}}}/>
       <div id="docsSection" className="mt-4"><DocumentSection key={docReload} caseId={c.id} filesDeletedAt={c.filesDeletedAt} backupFolder={c.backupFolder} funeralHomeName={c.funeralHomeName} lastName={c.lastName} dod={c.dod}/></div>
 
-      {showPacemakerCert&&<PacemakerCertificate caseData={c} onClose={()=>setShowPacemakerCert(false)} onSaved={()=>{setShowPacemakerCert(false);setDocReload(p=>p+1);}}/>}
+      {showPacemakerCert&&<PacemakerCertificate caseData={c} onClose={()=>setShowPacemakerCert(false)} onSaved={()=>{setShowPacemakerCert(false);setDocReload(p=>p+1);upd(c.id,{prep:{...(c.prep||{}),...prep,pacemaker:true,pacemakerRemoved:"YES",pacemakerRemovedAt:new Date().toISOString()}});}}/>}
     </div>
     </>
   );
@@ -3572,8 +3576,16 @@ function JobSheet({isAdmin,c,prep,billable,upd,handleStatus,onPacemaker,onAccept
         <button onClick={()=>printCaseLabel({...c,prep})} className="flex-1 py-3 rounded-xl border-2 border-gray-900 text-gray-900 font-black text-sm uppercase hover:bg-gray-50 transition">🏷️ Print Label</button>
         <button onClick={()=>setShowPlate(true)} className="flex-1 py-3 rounded-xl border-2 border-gray-900 text-gray-900 font-black text-sm uppercase hover:bg-gray-50 transition">🪧 Name Plate</button>
         {showPlate&&<NamePlateModal c={c} plate={note?.answers?._plate} onClose={()=>setShowPlate(false)} onDownloaded={(pl,pe)=>upd(c.id,{prep:{...prep,namePlate:{at:new Date().toISOString(),by:"",plate:pl,person:pe}}})}/>}
-        <button onClick={onPacemaker} className="flex-1 py-3 rounded-xl bg-amber-500 text-white font-black text-sm uppercase hover:bg-amber-600 transition">📋 Pacemaker Cert</button>
+        {!hasPace(c)
+          ?<button onClick={()=>{if(window.confirm(`Flag a PACEMAKER for ${c.firstName} ${c.lastName}?\n\nThe case will show PACEMAKER FITTED — REMOVAL REQUIRED until it's removed.`))upd(c.id,{prep:{...prep,pacemaker:true,pacemakerRemoved:"NO",pacemakerFlaggedAt:new Date().toISOString()}});}} className="flex-1 py-3 rounded-xl border-2 border-amber-500 text-amber-700 font-black text-sm uppercase hover:bg-amber-50 transition">⚡ Flag Pacemaker</button>
+          :<button onClick={onPacemaker} className="flex-1 py-3 rounded-xl bg-amber-500 text-white font-black text-sm uppercase hover:bg-amber-600 transition">📋 Pacemaker Cert</button>}
       </div>
+      {hasPace(c)&&<div className={"rounded-2xl border-2 px-4 py-3 flex flex-wrap items-center gap-3 "+(prep.pacemakerRemoved==="YES"?"bg-green-50 border-green-400":"bg-amber-50 border-amber-400")}>
+        <div className="flex-1 min-w-[200px] font-black text-sm">{prep.pacemakerRemoved==="YES"?<span className="text-green-800">✓ Pacemaker removed{prep.pacemakerRemovedAt?" · "+new Date(prep.pacemakerRemovedAt).toLocaleDateString("en-AU"):""}</span>:<span className="text-amber-800">⚡ PACEMAKER FITTED — REMOVAL REQUIRED. Do not cremate until it's removed.</span>}</div>
+        {prep.pacemakerRemoved!=="YES"&&<button onClick={()=>{if(window.confirm("Mark the pacemaker as REMOVED?\n\nTip: complete the 📋 Pacemaker Cert as well so the FD gets the certificate."))upd(c.id,{prep:{...prep,pacemaker:true,pacemakerRemoved:"YES",pacemakerRemovedAt:new Date().toISOString()}});}} className="px-3 py-2 rounded-xl bg-green-600 text-white text-xs font-black uppercase">✓ Mark removed</button>}
+        {prep.pacemakerRemoved==="YES"&&<button onClick={()=>upd(c.id,{prep:{...prep,pacemakerRemoved:"NO",pacemakerRemovedAt:null}})} className="px-3 py-2 rounded-xl border-2 border-gray-300 text-xs font-black uppercase">Undo removed</button>}
+        <button onClick={()=>{if(window.confirm("Remove the pacemaker flag? Only do this if it was flagged by mistake."))upd(c.id,{pacemaker:false,prep:{...prep,pacemaker:false,pacemakerRemoved:"NA"}});}} className="px-3 py-2 rounded-xl border-2 border-gray-300 text-xs font-black uppercase text-gray-600">✕ Flagged by mistake</button>
+      </div>}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px] items-start">
         <div className="space-y-4 min-w-0">
