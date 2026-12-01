@@ -6719,10 +6719,10 @@ Email: info@mortuarysupport.com.au`;
   const [preview,setPreview]=useState(null);
   async function sendPreview(){
     const pv=preview;setMailBusy(true);
-    try{const ok=await sendAppEmail(`${pv.to},info@mortuarysupport.com.au`,pv.subject,pv.text,[{filename:`MSS Dr Ref Report ${monthLabel}.pdf`,path:pv.pdfUrl}]);
+    try{const ok=await sendAppEmail(`${pv.to},accounts@mortuarysupport.com.au`,pv.subject,pv.text,[{filename:`MSS Dr Ref Report ${monthLabel}.pdf`,path:pv.pdfUrl}]);
       if(!ok)throw new Error("The email didn't send");
       logActivity({name:"Admin"},"DR REF REPORT EMAILED",`${monthLabel} → ${pv.name} (${pv.count} Dr Refs)`,"","");
-      setPreview(null);alert(`✓ Emailed to ${pv.name} with the PDF, and a copy to info@`);}
+      setPreview(null);alert(`✓ Emailed to ${pv.name} with the PDF, and a copy to accounts@`);}
     catch(e){alert("Couldn't email the doctor: "+(e.message||e));}
     setMailBusy(false);
   }
@@ -6739,7 +6739,7 @@ Email: info@mortuarysupport.com.au`;
         <div className="flex items-center justify-between mb-3"><div className="text-lg font-black">✉ Check the email before it goes</div><button type="button" onClick={()=>setPreview(null)} disabled={mailBusy} className="text-sm font-bold text-gray-500">✕</button></div>
         <div className="text-sm space-y-1 mb-3 bg-gray-50 rounded-xl p-3">
           <div><span className="text-gray-500 font-bold w-20 inline-block">To</span>{preview.name} &lt;{preview.to}&gt;</div>
-          <div><span className="text-gray-500 font-bold w-20 inline-block">Copy</span>info@mortuarysupport.com.au</div>
+          <div><span className="text-gray-500 font-bold w-20 inline-block">Copy</span>accounts@mortuarysupport.com.au</div>
           <div><span className="text-gray-500 font-bold w-20 inline-block">Subject</span><b>{preview.subject}</b></div>
           <div><span className="text-gray-500 font-bold w-20 inline-block">Attached</span><a href={preview.pdfUrl} target="_blank" rel="noreferrer" className="text-blue-700 font-black underline">📄 MSS Dr Ref Report {monthLabel}.pdf — open</a></div>
         </div>
