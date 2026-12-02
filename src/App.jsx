@@ -1604,7 +1604,7 @@ function HomeScreen({user,cases,onAction,lockOpen,onToggleLock,onUpdateCase}) {
             {staffRow([["checkin","✅ CHECK IN"],["checkout","🚐 CHECK OUT"],["drrefs","📄 DR REFS"],["lock",lockOpen?"🔒 LOCKED · NO TIME OUT":"🔓 LOCK",lockOpen?"bg-green-600 text-white border-green-600 hover:bg-green-700":""]])}
             {staffRow([["mastercalendar","📅 MASTER CAL"],["vehicles","🚗 VEHICLE & STAFF"],["mycases","📋 MY CASES"],["reports","📈 REPORTS"]])}
             {staffRow([["approvals","✔️ APPROVALS"],["nameplates","🪧 NAME PLATES"],["ashes","🏺 ASHES REGISTER"],["vehiclelog","🚗 VEHICLE LOG"]])}
-            {staffRow([["nsnalabels","🏷️ NSNA LABELS"],["leuracerts","🔥 LEURA CERTS"]],"50%")}
+            {staffRow([["nsnalabels","🏷️ NSNA LABELS"],["leuracerts","🔥 LEURA CERTS"],["valuables","💍 VALUABLES"]],"75%")}
             <div className="mt-6"><PrepBoard cases={cases.filter(x=>x.status!=="part")} onAction={onAction} onUpdateCase={onUpdateCase}/></div>
           </>;})()
         :!isTransfer&&<><div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
@@ -1625,6 +1625,7 @@ function HomeScreen({user,cases,onAction,lockOpen,onToggleLock,onUpdateCase}) {
         <button onClick={()=>onAction("invoicing")} className={s.btnLg}>💰 INVOICING</button>
         <button onClick={()=>onAction("changes")} className={s.btnLg}>🔄 CHANGES</button>
         <button onClick={()=>onAction("ashes")} className={s.btnLg}>🏺 ASHES REGISTER</button>
+        <button onClick={()=>onAction("valuables")} className={s.btnLg}>💍 VALUABLES</button>
         <button onClick={()=>onAction("vehiclelog")} className={s.btnLg}>🚗 VEHICLE LOG</button>
         <button onClick={()=>onAction("nameplates")} className={s.btnLg}>🪧 NAME PLATES</button>
         <button onClick={()=>onAction("prices")} className={s.btnLg}>💲 PRICE LIST</button>
@@ -4018,6 +4019,119 @@ function CoffinsView({user,cases,onUpdateCase,onBack}){
           {moves.length===0&&<p className="text-sm text-gray-400">None yet.</p>}</div></details>
     </div>
   );
+}
+
+// ─── VALUABLES REGISTER — sign valuables out with an itemised list + signature ──
+function valuablesItems(c){
+  const out=[];
+  const add=s=>String(s||"").split(/[,;|\n]|\band\b/i).map(x=>x.replace(/^\s*(valuables|check in|mortuary)\s*:\s*/i,"").trim()).filter(x=>x&&!/^(nil|valuables|clothes for dressing|yes|none)$/i.test(x)).forEach(x=>{if(!out.some(o=>o.toLowerCase()===x.toLowerCase()))out.push(x);});
+  if(c.valuables&&!/^nil$/i.test(String(c.valuables).trim()))add(c.valuables);
+  if(c.prep?.mortuaryValuables==="Yes")add(c.prep?.mortuaryValuablesText);
+  return out;
+}
+const hasValuables=c=>valuablesItems(c).length>0||(c.prep?.mortuaryValuables==="Yes");
+function shrinkImage(dataUrl,max=900){return new Promise(res=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const cv=document.createElement("canvas");cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);res(cv.toDataURL("image/jpeg",0.6));};im.onerror=()=>res(dataUrl);im.src=dataUrl;});}
+function printValuablesReceipt(c){
+  const v=c.prep?.valuablesOut;if(!v)return;
+  const e=s=>String(s??"").replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
+  const html=`<!doctype html><html><head><meta charset="utf-8"><title>Valuables receipt</title><style>body{font-family:Helvetica,Arial,sans-serif;margin:28px;color:#111}h1{font-size:20px;margin:0 0 4px}table{border-collapse:collapse;width:100%;margin:10px 0}td{border:1px solid #ccc;padding:6px 8px;font-size:13px}td:first-child{width:34%;color:#555;font-weight:bold}ol{margin:4px 0 0 18px}.sig{border:1px solid #ccc;height:110px;margin-top:6px}.sig img{max-height:106px}.small{font-size:11px;color:#666}</style></head><body>
+<img src="${location.origin}/email-logo.png" style="height:34px"><h1>Valuables Release Receipt</h1><div class="small">Mortuary Support Services · 02 8814 5500 · info@mortuarysupport.com.au</div>
+<table><tr><td>Deceased</td><td><b>${e(c.firstName)} ${e((c.lastName||"").toUpperCase())}</b> · ${e(c.caseRef)}</td></tr><tr><td>Funeral director</td><td>${e(c.funeralHomeName)}</td></tr>
+<tr><td>Released</td><td>${e(new Date(v.at).toLocaleString("en-AU",{dateStyle:"full",timeStyle:"short"}))}</td></tr><tr><td>Released to</td><td><b>${e(v.name)}</b> (${e(v.type)}${v.company?" · "+e(v.company):""})</td></tr>
+<tr><td>Items released</td><td><ol>${(v.items||[]).map(i=>`<li>${e(i)}</li>`).join("")}</ol></td></tr>${v.note?`<tr><td>Notes</td><td>${e(v.note)}</td></tr>`:""}<tr><td>Released by (MSS)</td><td>${e(v.staff)}</td></tr></table>
+<p style="font-size:13px">I confirm I have received the items listed above.</p><div class="sig">${v.signature?`<img src="${v.signature}">`:""}</div><div class="small">Signature of ${e(v.name)}</div>
+${v.idPhoto?`<p class="small" style="margin-top:14px">Photo ID sighted</p><img src="${v.idPhoto}" style="max-height:160px;border:1px solid #ccc">`:""}
+<script>onload=()=>setTimeout(()=>print(),300)<\/script></body></html>`;
+  const w=window.open("","_blank");if(!w)return alert("Allow pop-ups to print the receipt.");w.document.write(html);w.document.close();
+}
+function ValuablesView({user,cases,onUpdateCase,onBack}){
+  const [tab,setTab]=useState("todo");const [q,setQ]=useState("");
+  const [sel,setSel]=useState(null);const [f,setF]=useState(null);const [saving,setSaving]=useState(false);
+  const withVals=cases.filter(c=>c.status!=="deleted"&&c.status!=="part"&&hasValuables(c));
+  const todo=withVals.filter(c=>!c.prep?.valuablesOut), done=withVals.filter(c=>c.prep?.valuablesOut);
+  const list=(tab==="todo"?todo:tab==="done"?done:withVals).filter(c=>!q.trim()||`${c.firstName} ${c.lastName} ${c.caseRef} ${c.funeralHomeName}`.toLowerCase().includes(q.trim().toLowerCase()))
+    .sort((a,b)=>tab==="done"?String(b.prep.valuablesOut.at).localeCompare(String(a.prep.valuablesOut.at)):(a.lastName||"").localeCompare(b.lastName||""));
+  function open(c){setSel(c);setF({type:"",name:"",company:c.funeralHomeName||"",items:valuablesItems(c).map(x=>({text:x,on:true})),newItem:"",note:"",sig:null,idPhoto:null});}
+  const setV=(k,v)=>setF(x=>({...x,[k]:v}));
+  async function save(){
+    const items=f.items.filter(i=>i.on&&i.text.trim()).map(i=>i.text.trim());
+    const miss=[!f.type&&"who is collecting",!f.name.trim()&&"their full name",!items.length&&"at least one item",(f.type==="Family"||f.type==="Other")&&!f.idPhoto&&"a photo of their ID",!f.sig&&"their signature"].filter(Boolean);
+    if(miss.length)return alert("Still needed: "+miss.join(", "));
+    const left=f.items.filter(i=>!i.on&&i.text.trim()).map(i=>i.text.trim());
+    if(!window.confirm(`Release ${items.length} item${items.length>1?"s":""} to ${f.name.trim()} (${f.type})?${left.length?`\n\nNOT released (stay at MSS): ${left.join(", ")}`:""}`))return;
+    setSaving(true);
+    try{
+      const out={at:new Date().toISOString(),staff:user?.name||"",type:f.type,name:f.name.trim(),company:(f.type==="Driver"||f.type==="FD")?f.company.trim():"",items,notReleased:left,note:f.note.trim(),signature:f.sig,idPhoto:f.idPhoto};
+      const prep={...(sel.prep||{}),valuablesOut:out};
+      await updateCase(sel.id,{prep});onUpdateCase(sel.id,{prep});
+      logActivity(user,"💍 VALUABLES SIGNED OUT",`${items.join(", ")} → ${out.name} (${out.type})`,sel.caseRef,sel.id);
+      const c2={...sel,prep};setSel(null);setF(null);setTab("done");
+      if(window.confirm("✓ Signed out. Print the receipt now?"))printValuablesReceipt(c2);
+    }catch(e){alert("Couldn't save: "+(e.message||e));}
+    setSaving(false);
+  }
+  async function undo(c){
+    if(!window.confirm(`Undo the sign-out for ${c.firstName} ${c.lastName}? Only do this if it was recorded by mistake.`))return;
+    const prep={...(c.prep||{})};delete prep.valuablesOut;
+    try{await updateCase(c.id,{prep});onUpdateCase(c.id,{prep});logActivity(user,"💍 VALUABLES SIGN-OUT UNDONE",`${c.firstName} ${c.lastName}`,c.caseRef,c.id);}catch(e){alert("Couldn't undo: "+(e.message||e));}
+  }
+  const inp="w-full border-2 border-gray-200 rounded-xl px-3 py-2.5 text-base focus:border-gray-900 outline-none";
+  const lbl="text-xs font-black uppercase text-gray-500 mb-1";
+  const tb=(k,l,n)=><button type="button" onClick={()=>setTab(k)} className={"px-4 py-2.5 rounded-xl border-2 text-sm font-black "+(tab===k?"bg-gray-900 border-gray-900 text-white":"bg-white border-gray-200 text-gray-700")}>{l} · {n}</button>;
+
+  if(sel&&f) return(
+    <div className="max-w-lg mx-auto px-4 py-4">
+      <button onClick={()=>{setSel(null);setF(null);}} className="text-xs font-black text-gray-400 uppercase mb-4">← Back</button>
+      <h2 className="text-2xl font-black text-gray-900 mb-1">💍 Sign out valuables</h2>
+      <p className="text-sm text-gray-600 mb-4"><b>{(sel.lastName||"").toUpperCase()}, {sel.firstName}</b> · {sel.caseRef} · {sel.funeralHomeName}</p>
+      <div className="space-y-4">
+        <div><div className={lbl}>Items being released — untick anything staying at MSS</div>
+          <div className="space-y-2">{f.items.map((it,i)=><div key={i} className="flex items-center gap-2">
+            <button type="button" onClick={()=>setV("items",f.items.map((x,j)=>j===i?{...x,on:!x.on}:x))} className={"w-9 h-9 shrink-0 rounded-lg border-2 font-black "+(it.on?"bg-green-600 border-green-600 text-white":"bg-white border-gray-300 text-transparent")}>✓</button>
+            <input className={inp+" py-2"} value={it.text} onChange={e=>setV("items",f.items.map((x,j)=>j===i?{...x,text:e.target.value}:x))}/></div>)}
+          </div>
+          <div className="flex gap-2 mt-2"><input className={inp+" py-2"} placeholder="Add an item, e.g. Gold wedding ring" value={f.newItem} onChange={e=>setV("newItem",e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&f.newItem.trim()){setF(x=>({...x,items:[...x.items,{text:x.newItem.trim(),on:true}],newItem:""}));}}}/>
+            <button type="button" onClick={()=>{if(f.newItem.trim())setF(x=>({...x,items:[...x.items,{text:x.newItem.trim(),on:true}],newItem:""}));}} className="px-4 rounded-xl border-2 border-gray-900 text-xs font-black uppercase">+ Add</button></div>
+        </div>
+        <div><div className={lbl}>Who is collecting?</div>
+          <div className="grid grid-cols-4 gap-2">{[["Driver","🚐 Driver"],["FD","Funeral Director"],["Family","Family"],["Other","Other"]].map(([k,l])=><button key={k} type="button" onClick={()=>setV("type",k)} className={"py-3 rounded-xl border-2 text-xs font-black uppercase "+(f.type===k?"bg-gray-900 text-white border-gray-900":"border-gray-200 text-gray-600")}>{l}</button>)}</div></div>
+        <div><div className={lbl}>Full name</div><input className={inp} value={f.name} onChange={e=>setV("name",e.target.value)} placeholder="Full name of the person collecting"/></div>
+        {(f.type==="Driver"||f.type==="FD")&&<div><div className={lbl}>Company</div><input className={inp} value={f.company} onChange={e=>setV("company",e.target.value)}/></div>}
+        {(f.type==="Family"||f.type==="Other")&&<div><div className={lbl}>Photo of their ID (required)</div>
+          <input type="file" accept="image/*" capture="environment" className="w-full text-sm" onChange={e=>{const file=e.target.files?.[0];if(file){const rd=new FileReader();rd.onload=async ev=>setV("idPhoto",await shrinkImage(ev.target.result));rd.readAsDataURL(file);}}}/>
+          {f.idPhoto&&<img src={f.idPhoto} alt="ID" className="mt-2 rounded-xl max-h-32 border border-gray-200"/>}</div>}
+        <div><div className={lbl}>Notes (optional)</div><input className={inp} value={f.note} onChange={e=>setV("note",e.target.value)} placeholder="e.g. ring removed at family's request"/></div>
+        <div><div className={lbl}>Signature of {f.name.trim()||"the person collecting"}</div>
+          <p className="text-xs text-gray-500 mb-1">"I confirm I have received the items ticked above."</p>
+          <SignaturePad onSave={sig=>setV("sig",sig)}/></div>
+        <button onClick={save} disabled={saving} className="w-full py-3.5 rounded-xl bg-gray-900 text-white font-black text-sm uppercase disabled:opacity-40">{saving?"Saving…":"💍 Confirm sign out"}</button>
+      </div>
+    </div>);
+
+  return(
+    <div className="max-w-4xl mx-auto px-4 py-4">
+      <button onClick={onBack} className={`${s.btnGhost} w-full mb-4 py-2`}>← BACK TO HOME</button>
+      <h2 className="text-xl font-black text-gray-900 mb-1">💍 Valuables</h2>
+      <p className="text-sm text-gray-500 mb-4">Valuables recorded at check-in or found in the mortuary. Sign them out with an itemised list and a signature.</p>
+      <div className="flex flex-wrap gap-2 mb-3">{tb("todo","To sign out",todo.length)}{tb("done","Signed out",done.length)}{tb("all","All",withVals.length)}</div>
+      <input className={inp+" mb-4"} placeholder="Search name, case or funeral director" value={q} onChange={e=>setQ(e.target.value)}/>
+      {list.length===0&&<p className="text-center text-gray-400 py-10">{tab==="todo"?"No valuables waiting to be signed out.":"Nothing here."}</p>}
+      <div className="space-y-3">{list.map(c=>{const v=c.prep?.valuablesOut;const items=valuablesItems(c);return(
+        <div key={c.id} className={"bg-white border-2 rounded-2xl p-4 "+(v?"border-green-300":c.checkedOut?"border-red-300":"border-amber-300")}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex-1 min-w-[200px]">
+              <div className="font-black text-gray-900">{(c.lastName||"").toUpperCase()}, {c.firstName} <span className="text-xs font-bold text-gray-400">{c.caseRef}</span></div>
+              <div className="text-xs text-gray-500">{c.funeralHomeName} · {c.checkedOut?"Checked out":"In care"}</div>
+              <div className="text-sm mt-1">{v?<span><b>Released:</b> {(v.items||[]).join(", ")}</span>:items.length?items.join(", "):<span className="text-gray-400">Found in mortuary (no description)</span>}</div>
+              {v&&<div className="text-xs text-green-700 font-bold mt-1">✓ Signed out {new Date(v.at).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})} to {v.name} ({v.type}{v.company?" · "+v.company:""}) · by {v.staff}</div>}
+              {!v&&c.checkedOut&&<div className="text-xs text-red-700 font-black mt-1">⚠️ Deceased has left — valuables not signed out</div>}
+            </div>
+            <div className="flex gap-2">{v
+              ?<><button onClick={()=>printValuablesReceipt(c)} className="px-3 py-2 rounded-xl border-2 border-gray-900 text-xs font-black uppercase">🖨 Receipt</button>{user?.role==="admin"&&<button onClick={()=>undo(c)} className="px-3 py-2 rounded-xl border-2 border-gray-300 text-xs font-black uppercase text-gray-500">Undo</button>}</>
+              :<button onClick={()=>open(c)} className="px-4 py-2.5 rounded-xl bg-gray-900 text-white text-xs font-black uppercase">💍 Sign out</button>}</div>
+          </div>
+        </div>);})}</div>
+    </div>);
 }
 
 // ─── NSNA LABELS (quick print from the Dashboard) ───────────────────────────
@@ -7997,6 +8111,7 @@ export default function App() {
   if(action==="leuracerts"&&(isAdmin||isMSS)) return wrap(<LeuraCertsView user={user} cases={liveCases} onBack={()=>setAction(null)}/>);
   if(action==="coffins"&&isAdmin) return wrap(<CoffinsView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
   if(action==="nsnalabels"&&(isAdmin||isMSS)) return wrap(<NsnaLabelsView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
+  if(action==="valuables"&&(isAdmin||isMSS)) return wrap(<ValuablesView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
   if(action==="ashes"&&(isAdmin||isMSS)) return wrap(<AshesRegister user={user} cases={liveCases} onBack={()=>setAction(null)}/>);
   if(action==="vehiclelog"&&(isAdmin||isMSS)) return wrap(<VehicleLog user={user} onBack={()=>setAction(null)}/>);
   if(action==="mastercalendar"&&(isAdmin||isMSS)) return wrap(<MasterCalendar cases={liveCases} calendarBookings={calendarBookings} vehicleBookings={vehicleBookings}/>);
