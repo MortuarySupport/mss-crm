@@ -3889,6 +3889,40 @@ async function saveCoffins(d){
   const body=JSON.stringify({key:COFFIN_KEY,value:JSON.stringify({types:d.types,log:(d.log||[]).slice(0,1500)}),updated_at:new Date().toISOString()});
   await sb(`app_settings?on_conflict=key`,{method:"POST",body,prefer:"resolution=merge-duplicates,return=representation"});
 }
+// Automatic: every MSS NSNA (in care, or checked out since coffin stock was set up) takes one of the
+// MSS NSNA coffin (the coffin type marked for NSNA, otherwise the first type). Safe to run from any
+// device: it re-reads the stock first and skips anyone already recorded, or undone by Admin.
+let coffinAutoBusy=false;
+async function autoRecordNsnaCoffins(cases,onUpdateCase,user){
+  if(coffinAutoBusy)return 0;coffinAutoBusy=true;
+  try{
+    const d=await loadCoffins();if(!d||!d.types?.length)return 0;
+    const start=(d.log||[]).reduce((m,l)=>l.at&&l.at<m?l.at:m,new Date().toISOString());
+    const cand=cases.filter(c=>c.status!=="deleted"&&c.status!=="part"&&!c.prep?.coffinUsed&&(!c.checkedOut||String(c.checkout?.checkedOutAt||"")>=start));
+    if(!cand.length)return 0;
+    const nsna=await loadNsnaIds(cand.map(c=>c.id));
+    const todo=cand.filter(c=>nsna.has(c.id));if(!todo.length)return 0;
+    const fresh=(await loadCoffins())||d;
+    const type=fresh.types.find(t=>t.nsna)||fresh.types[0];
+    const seen=new Set((fresh.log||[]).filter(l=>l.kind==="used"&&l.caseId).map(l=>l.caseId)); // recorded before, or undone on purpose
+    const add=todo.filter(c=>!seen.has(c.id));
+    const at=new Date().toISOString();
+    if(add.length){
+      type.stock=Number(type.stock||0)-add.length;
+      add.forEach(c=>fresh.log.unshift({at,by:"Automatic (MSS NSNA)",kind:"used",typeId:type.id,qty:1,caseId:c.id,caseRef:c.caseRef||"",name:`${c.firstName||""} ${c.lastName||""}`.trim(),fh:c.funeralHomeName||"",auto:true}));
+      await saveCoffins(fresh);
+    }
+    for(const c of todo){
+      const prev=(fresh.log||[]).find(l=>l.kind==="used"&&l.caseId===c.id);
+      if(prev?.undone)continue;
+      const prep={...(c.prep||{}),coffinUsed:{typeId:prev?.typeId||type.id,name:(fresh.types.find(t=>t.id===(prev?.typeId||type.id))||type).name,at:prev?.at||at,by:prev?.by||"Automatic (MSS NSNA)"}};
+      try{await updateCase(c.id,{prep});onUpdateCase&&onUpdateCase(c.id,{prep});}catch(e){}
+    }
+    add.forEach(c=>logActivity(user,"⚰️ COFFIN USED (AUTO)",`${type.name} for ${c.firstName} ${c.lastName} — MSS NSNA`,c.caseRef||"",c.id));
+    return add.length;
+  }catch(e){console.warn("auto coffin",e);return 0;}
+  finally{coffinAutoBusy=false;}
+}
 const coffinLow=t=>Number(t.stock)<=Number(t.reorder||0);
 function CoffinsView({user,cases,onUpdateCase,onBack}){
   const [data,setData]=useState(null),[err,setErr]=useState(""),[busy,setBusy]=useState("");
@@ -3900,7 +3934,7 @@ function CoffinsView({user,cases,onUpdateCase,onBack}){
   const inCare=cases.filter(c=>c.status==="active"&&!c.checkedOut);
   const key=inCare.map(c=>c.id).join(",");
   const reload=()=>loadCoffins().then(d=>setData(d||COFFIN_DEFAULT)).catch(e=>setErr(String(e.message||e)));
-  useEffect(()=>{reload();},[]);
+  useEffect(()=>{reload();autoRecordNsnaCoffins(cases,onUpdateCase,user).then(n=>{if(n)reload();});},[]);
   useEffect(()=>{let live=true;loadNsnaIds(inCare.map(c=>c.id)).then(x=>{if(live)setNsna(x);});return()=>{live=false;};},[key]);
   const types=data?.types||[], log=data?.log||[];
   const tName=id=>types.find(t=>t.id===id)?.name||id;
@@ -3978,7 +4012,10 @@ function CoffinsView({user,cases,onUpdateCase,onBack}){
         {types.map(t=>{const lo=coffinLow(t),out=Number(t.stock)<=0;return(
           <div key={t.id} className={"bg-white rounded-2xl p-4 border-2 "+(out?"border-red-400":lo?"border-amber-400":"border-gray-200")}>
             <div className="flex items-start justify-between gap-2">
-              <div><div className="font-black text-gray-900">{t.name}</div><div className="text-xs text-gray-500">Reorder at {t.reorder}</div></div>
+              <div><div className="font-black text-gray-900">{t.name}</div><div className="text-xs text-gray-500">Reorder at {t.reorder}</div>
+                {(t.nsna||(!types.some(x=>x.nsna)&&types[0]?.id===t.id))
+                  ?<div className="text-[11px] font-black text-gray-900 mt-1">⚰️ Used automatically for MSS NSNA</div>
+                  :<button type="button" onClick={()=>mutate("nsna",d=>{d.types.forEach(x=>{x.nsna=x.id===t.id;});return d;})} className="text-[11px] font-bold text-gray-500 underline mt-1">Use this for MSS NSNA</button>}</div>
               <span className={"text-xs font-black uppercase px-2 py-1 rounded-lg "+(out?"bg-red-600 text-white":lo?"bg-amber-400 text-amber-950":"bg-green-100 text-green-800")}>{out?"Out of stock":lo?"Order more":"OK"}</span>
             </div>
             <div className="text-4xl font-black text-gray-900 my-2">{t.stock}<span className="text-sm font-bold text-gray-400"> in stock</span></div>
@@ -8111,6 +8148,14 @@ export default function App() {
   const [vehicleBookings,setVehicleBookings]=useState([]);
   const [loading,setLoading]=useState(true);
   const [user,setUser]=useState(null);
+  const coffinRunAt=useRef(0);
+  useEffect(()=>{
+    if(!(user?.role==="admin"||user?.role==="mss")||!cases.length)return;
+    if(Date.now()-coffinRunAt.current<60000)return;
+    coffinRunAt.current=Date.now();
+    const snap=cases;
+    setTimeout(()=>autoRecordNsnaCoffins(snap,(cid,u)=>setCases(prev=>prev.map(c=>c.id===cid?{...c,...u}:c)),user),4000);
+  },[cases,user]);
   const [tab,setTab]=useState("home");
   const [showTimeoutModal,setShowTimeoutModal]=useState(false);
   const [lockOpen,setLockOpen]=useState(false);
