@@ -7440,7 +7440,7 @@ function CalendarView({user,cases,calendarBookings,onAddBooking,onUpdateBooking,
   const[editingBooking,setEditingBooking]=useState(null); // booking being viewed/edited
   const[bookSlot,setBookSlot]=useState(null);
   const[bookDuration,setBookDuration]=useState("1 HOUR");
-  const[activeRoom,setActiveRoom]=useState(defaultTab||"ViewingRoom");
+  const[activeRoom,setActiveRoom]=useState((defaultTab==="VehicleStaff"&&!isMSS)?"ViewingRoom":(defaultTab||"ViewingRoom"));
   const[bookType,setBookType]=useState("Viewing Room");
   const[careType,setCareType]=useState("");
   const[selFHId,setSelFHId]=useState("");
@@ -7633,7 +7633,7 @@ function CalendarView({user,cases,calendarBookings,onAddBooking,onUpdateBooking,
         </div>
       </div>
       <div className="flex flex-wrap gap-2 mb-2">
-        {[["ViewingRoom","Viewing Room","green"],["FamilyRoom","Family Meeting Room","blue"],["VehicleStaff","Vehicle & Staff","gray"]].map(([key,label,color])=>(
+        {[["ViewingRoom","Viewing Room","green"],["FamilyRoom","Family Meeting Room","blue"],...(isMSS?[["VehicleStaff","Vehicle & Staff","gray"]]:[])].map(([key,label,color])=>(
           <button key={key} onClick={()=>setActiveRoom(key)}
             className={"px-4 py-2.5 rounded-xl border-2 font-black text-sm uppercase transition "+(activeRoom===key?(color==="green"?"bg-green-600 text-white border-green-600":color==="blue"?"bg-blue-600 text-white border-blue-600":"bg-gray-900 text-white border-gray-900"):"border-gray-200 text-gray-600 hover:border-gray-700")}>
             {label}
@@ -7699,7 +7699,7 @@ function CalendarView({user,cases,calendarBookings,onAddBooking,onUpdateBooking,
           </tbody>
         </table>
       </div>}
-      {activeRoom==="VehicleStaff"&&<VehicleWeekView weekDates={weekDates} vehicleBookings={vehicleBookings} onAddVehicleBooking={onAddVehicleBooking} onUpdateVehicleBooking={onUpdateVehicleBooking} onDeleteVehicleBooking={onDeleteVehicleBooking} user={user} cases={cases} readOnly={isFD}/>}
+      {activeRoom==="VehicleStaff"&&isMSS&&<VehicleWeekView weekDates={weekDates} vehicleBookings={vehicleBookings} onAddVehicleBooking={onAddVehicleBooking} onUpdateVehicleBooking={onUpdateVehicleBooking} onDeleteVehicleBooking={onDeleteVehicleBooking} user={user} cases={cases} readOnly={isFD}/>}
 
       {/* Book / Edit Modal */}
       {showBookModal&&(canEdit||isFD)&&(
