@@ -208,7 +208,7 @@ for(let h=9;h<=21;h++){
 }
 
 const TRANSFER_BY_PRESETS = { "All Hours":["Jimmy","Jacquie","Peter","James"], "MSS":["Angus","Peter","Scott"] };
-const TRANSFER_BY_COMPANIES_PRIMARY = ["All Hours","MSS","Statewide","FD"];
+const TRANSFER_BY_COMPANIES_PRIMARY = ["All Hours","MSS","Statewide","FD","OTHER"];
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────────
 function genId() { return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2,7)}`; }
@@ -1237,12 +1237,12 @@ function TransferFromPicker({value,subValue,onChangeType,onChangeSub}) {
 function TransferByPicker({value,onChange}) {
   const [company,setCompany]=useState(()=>value?.includes(" > ")?value.split(" > ")[0]:TRANSFER_BY_COMPANIES_PRIMARY.includes(value)?value:value||"");
   const [manual,setManual]=useState(false);
-  const [manualVal,setManualVal]=useState("");
+  const [manualVal,setManualVal]=useState(()=>value?.startsWith("OTHER > ")?value.slice(8):"");
   const presets=TRANSFER_BY_PRESETS[company]||[];
   const isStatewide=company==="Statewide";
   const isAllHoursOrMSS=(company==="All Hours"||company==="MSS"||company==="Statewide")&&company!=="ALL";
   const selectedName=value?.includes(" > ")?value.split(" > ")[1]:"";
-  function selectCompany(c){setCompany(c);setManual(false);setManualVal("");if(c==="Statewide")onChange("");else if(c==="ALL")onChange("");else if(!TRANSFER_BY_PRESETS[c])onChange(c);else onChange("");}
+  function selectCompany(c){setCompany(c);setManual(false);setManualVal("");if(c==="Statewide"||c==="OTHER")onChange("");else if(c==="ALL")onChange("");else if(!TRANSFER_BY_PRESETS[c])onChange(c);else onChange("");}
   return (
     <div>
       <div className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">COMPANY</div>
@@ -1253,6 +1253,7 @@ function TransferByPicker({value,onChange}) {
       {company&&(
         <div className="mt-3 bg-gray-50 border border-gray-200 rounded-xl p-4">
           {isStatewide&&<input className={s.inp} placeholder="Type full name…" value={manualVal} onChange={e=>{setManualVal(e.target.value);onChange(`Statewide > ${e.target.value}`);}}/>}
+          {company==="OTHER"&&<div><div className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">Transfer company and person <span className="text-red-500">*</span></div><input className={s.inp} placeholder="e.g. ABC Transfers – John Smith" value={manualVal} autoFocus onChange={e=>{setManualVal(e.target.value);onChange(e.target.value.trim()?`OTHER > ${e.target.value.trim()}`:"");}}/></div>}
           {presets.length>0&&!manual&&(
             <div>
               <div className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">Select Person</div>
@@ -1268,7 +1269,7 @@ function TransferByPicker({value,onChange}) {
               <button onClick={()=>{setManual(false);onChange("");}} className="text-xs text-gray-400 underline mt-1">← Back</button>
             </div>
           )}
-          {!isStatewide&&presets.length===0&&company&&<div className="text-sm text-gray-600 font-medium">{company} selected ✓</div>}
+          {!isStatewide&&company!=="OTHER"&&presets.length===0&&company&&<div className="text-sm text-gray-600 font-medium">{company} selected ✓</div>}
         </div>
       )}
     </div>
@@ -1989,12 +1990,12 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
           :{status:"none",msg:`Couldn't read the details clearly from the ${DOC_NAME[label]||label}. Please type them in.`});
     }
   }
-  const [form,setForm]=useState({firstName:"",lastName:"",dob:"",dod:"",sex:"",transferFrom:"",transferFromSub:"",transferredBy:"",transferDate:today(),transferTime:new Date().toTimeString().slice(0,5),paperwork:[],nilVals:false,vals:false,valsText:"",otherItems:[],otherText:"",size:"",fridge:"",weight:"",pacemaker:false});
+  const [form,setForm]=useState({firstName:"",lastName:"",dob:"",dod:"",sex:"",transferFrom:"",transferFromSub:"",transferredBy:"",transferDate:today(),transferTime:new Date().toTimeString().slice(0,5),paperwork:[],nilVals:false,vals:false,valsText:"",otherItems:[],otherText:"",size:"",fridge:"",weight:"",pacemaker:false,infectious:"No"});
   formRef.current=form;
   function loadPart(x){
     const pc=x.prep?.partCheckIn||{};
     setCompleting(x);
-    setForm({...{firstName:"",lastName:"",dob:"",dod:"",sex:"",transferFrom:"",transferFromSub:"",transferredBy:"",transferDate:today(),transferTime:new Date().toTimeString().slice(0,5),paperwork:[],nilVals:false,vals:false,valsText:"",otherItems:[],otherText:"",size:"",fridge:"",weight:"",pacemaker:false},...(pc.form||{}),checkInDocs:(pc.docs||[]).map(d=>({...d,existing:true}))});
+    setForm({...{firstName:"",lastName:"",dob:"",dod:"",sex:"",transferFrom:"",transferFromSub:"",transferredBy:"",transferDate:today(),transferTime:new Date().toTimeString().slice(0,5),paperwork:[],nilVals:false,vals:false,valsText:"",otherItems:[],otherText:"",size:"",fridge:"",weight:"",pacemaker:false,infectious:"No"},...(pc.form||{}),checkInDocs:(pc.docs||[]).map(d=>({...d,existing:true}))});
     setSelFH(pc.selFH||x.funeralHomeId);setOtherFHName(pc.otherFHName||"");
     if(pc.checkinRole&&user?.role!=="transfer")setCheckinRole(pc.checkinRole);
     setNoDeathDoc(!!pc.noDeathDoc);setCiManual(!!pc.ciManual);
@@ -2045,7 +2046,7 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
     if(!form.infectious) e.infectious="Please answer Yes or No";
     if(!form.transferFrom) e.transferFrom="Required";
     if(!form.transferDate) e.transferDate="Required";
-    if(!isTransfer&&!isFD&&!form.transferredBy) e.transferredBy="Please choose who transferred (company and person)";
+    if(!isTransfer&&!isFD&&!form.transferredBy) e.transferredBy="Please choose who transferred (company and person — for OTHER, type it in)";
     if(!form.nilVals&&!form.vals) e.valuables="Please select NIL VALS or VALS";
     if(form.vals&&!form.valsText.trim()) e.valuables="Please describe the valuables";
     if(!isFD&&selFH==="OTHER"&&otherFHName.trim().length<4) e.otherFHName="Min 4 characters";
@@ -2073,7 +2074,7 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
     // Stop a double tap saving the same check-in twice
     if(submitLock.current)return;
     const e=validate();
-    if(Object.keys(e).length){setErrors(e);return;}
+    if(Object.keys(e).length){setErrors(e);setTimeout(()=>{const el=[...document.querySelectorAll("p.text-red-500")].find(x=>x.offsetParent&&x.textContent.trim());if(el){el.scrollIntoView({behavior:"smooth",block:"center"});const inp=el.parentElement?.querySelector("input:not([type=radio]):not([type=file])");if(inp&&!inp.value)inp.focus({preventScroll:true});}else window.scrollTo({top:0,behavior:"smooth"});},60);return;}
     submitLock.current=true;setSaving(true);
     try{ await submitInner(force); } finally { submitLock.current=false; setSaving(false); }
   }
@@ -2227,9 +2228,9 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
       {!isFD&&!isTransfer&&step===1&&(
         <div>
           <p className={s.section}>Who is checking in?</p>
-          <div className="grid grid-cols-1 gap-3">
-            {[["MSS","MSS Staff"],["TRANSFER TEAM","Transfer Team"],["FUNERAL DIRECTOR","Funeral Director"]].map(([v,l])=>(
-              <button key={v} onClick={()=>{setCheckinRole(v);setStep(2);}} className={s.btnLgGhost}>{l}</button>
+          <div className="grid grid-cols-3 gap-3 sm:gap-5 max-w-2xl mx-auto">
+            {[["MSS","MSS Staff","bg-gray-800 hover:bg-gray-900 text-white"],["TRANSFER TEAM","Transfer Team","bg-gray-500 hover:bg-gray-600 text-white"],["FUNERAL DIRECTOR","Funeral Director","bg-gray-200 hover:bg-gray-300 text-gray-900"]].map(([v,l,c])=>(
+              <button key={v} onClick={()=>{setCheckinRole(v);setStep(2);}} className={"aspect-square w-full rounded-2xl flex items-center justify-center text-center p-3 text-base sm:text-xl font-black uppercase tracking-wide shadow-sm transition "+c}>{l}</button>
             ))}
           </div>
         </div>
@@ -2241,9 +2242,9 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
             {sortedFH.map(fh=>(
               <button key={fh.id} onClick={()=>{if(selFH===fh.id){setSelFH(null);setStep(2);}else{setSelFH(fh.id);setStep(3);}}}
-                className={`py-4 px-3 rounded-xl border-2 text-sm font-bold text-center transition ${selFH===fh.id?"border-gray-900 bg-gray-50":"border-gray-200 hover:border-gray-700"}`}>{fh.name}</button>
+                className={`py-4 pr-3 pl-[25%] rounded-xl border-2 text-sm font-bold text-left transition ${selFH===fh.id?"border-gray-900 bg-gray-50":"border-gray-200 hover:border-gray-700"}`}>{fh.name}</button>
             ))}
-            {!isTransfer&&<button onClick={()=>setSelFH("OTHER")} className={`py-4 px-3 rounded-xl border-2 text-sm font-bold text-center transition ${selFH==="OTHER"?"border-gray-900 bg-gray-50":"border-gray-200 hover:border-gray-700"}`}>OTHER</button>}
+            {!isTransfer&&<button onClick={()=>setSelFH("OTHER")} className={`py-4 pr-3 pl-[25%] rounded-xl border-2 text-sm font-bold text-left transition ${selFH==="OTHER"?"border-gray-900 bg-gray-50":"border-gray-200 hover:border-gray-700"}`}>OTHER</button>}
             {canPart&&(()=>{const n=(cases||[]).filter(x=>x.status==="part").length;return <button type="button" disabled={!n} onClick={()=>setShowPart(v=>!v)} className={`col-span-2 sm:col-span-3 py-4 px-3 rounded-xl border-2 text-sm font-black uppercase tracking-wide text-center transition disabled:opacity-40 ${showPart?"border-amber-600 bg-amber-100 text-amber-900":"border-amber-400 bg-amber-50 text-amber-900 hover:border-amber-600"}`}>📲 Part Check In · {n} on the way{n?" — tap to finish":""}</button>;})()}
           </div>
           {showPart&&<PartCheckInList cases={cases} onPick={loadPart} title="Part Checked In — tap a name to finish check-in"/>}
@@ -2277,12 +2278,13 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
                   className={`px-5 py-3 rounded-xl border-2 text-base font-bold transition disabled:opacity-30 disabled:cursor-not-allowed ${on?"bg-gray-900 text-white border-gray-900":done?"bg-green-50 text-green-800 border-green-500":"bg-white text-gray-500 border-gray-300 hover:border-gray-700"}`}>{locked?"🔒 ":done&&!on?"✓ ":""}{p}</button>);})}
             </div>
             {!ciManual&&<><div className="bg-amber-50 border-2 border-amber-300 rounded-xl px-4 py-3 text-sm text-amber-900 font-bold mb-4">✨ By scanning or uploading the MCCD, BO, VOD or LE, the app will automatically fill in the deceased's details and where they came from. Please check every detail is correct before submitting.</div>
-            <button type="button" disabled={!scanLabel} onClick={()=>setScanOpen(true)} className="w-full py-4 rounded-xl bg-gray-900 hover:bg-gray-700 text-white text-base font-black uppercase tracking-wide disabled:opacity-30 disabled:cursor-not-allowed">📷 Scan {scanLabel?(DOC_NAME[scanLabel]||scanLabel):"Paperwork"}</button>
-            <label className={`mt-2 w-full py-4 rounded-xl border-2 border-gray-900 bg-white text-gray-900 text-base font-black uppercase tracking-wide flex items-center justify-center gap-2 ${scanLabel?"cursor-pointer hover:bg-gray-50":"opacity-30 cursor-not-allowed"}`}>📤 Upload {scanLabel?(DOC_NAME[scanLabel]||scanLabel):"from phone or computer"}<input type="file" multiple accept="image/*,application/pdf,.pdf" disabled={!scanLabel} className="hidden" onChange={e=>{const fl=Array.from(e.target.files||[]);e.target.value="";ciUpload(fl);}}/></label>
-            {!scanLabel&&<p className="text-xs text-gray-500 mt-2 text-center">{deathDocDone?"Tap the next document above to scan or upload it":"Tap MCCD, BO, VOD or LE above, then Scan or Upload"}</p>}</>}
-            {!ciManual
-              ?<button type="button" onClick={()=>{setCiManual(true);setScanPick("");setNoDeathDoc(true);setTimeout(()=>{const el=document.querySelector('input[placeholder="First name"]');if(el){el.scrollIntoView({behavior:"smooth",block:"center"});el.focus();}},80);}} className="w-full mt-3 py-4 rounded-xl border-2 border-gray-900 bg-white text-gray-900 text-base font-black uppercase tracking-wide hover:bg-gray-50">✍️ Enter Manually</button>
-              :<p className="text-sm text-gray-700 mt-1 text-center font-bold">✍️ Manual entry — type the details below. <button type="button" onClick={()=>{setCiManual(false);setNoDeathDoc(false);}} className="underline">Scan instead</button></p>}
+            <div className="grid grid-cols-3 gap-2">
+            <button type="button" disabled={!scanLabel} onClick={()=>setScanOpen(true)} className="w-full py-4 px-2 rounded-xl bg-gray-900 hover:bg-gray-700 text-white text-sm sm:text-base font-black uppercase tracking-wide disabled:opacity-30 disabled:cursor-not-allowed">📷 Scan{scanLabel?" "+(DOC_NAME[scanLabel]||scanLabel):""}</button>
+            <label className={`w-full py-4 px-2 rounded-xl border-2 border-gray-900 bg-white text-gray-900 text-sm sm:text-base font-black uppercase tracking-wide flex items-center justify-center gap-2 text-center ${scanLabel?"cursor-pointer hover:bg-gray-50":"opacity-30 cursor-not-allowed"}`}>📤 Upload{scanLabel?" "+(DOC_NAME[scanLabel]||scanLabel):""}<input type="file" multiple accept="image/*,application/pdf,.pdf" disabled={!scanLabel} className="hidden" onChange={e=>{const fl=Array.from(e.target.files||[]);e.target.value="";ciUpload(fl);}}/></label>
+            <button type="button" onClick={()=>{setCiManual(true);setScanPick("");setNoDeathDoc(true);setTimeout(()=>{const el=document.querySelector('input[placeholder="First name"]');if(el){el.scrollIntoView({behavior:"smooth",block:"center"});el.focus();}},80);}} className="w-full py-4 px-2 rounded-xl border-2 border-gray-400 bg-gray-100 text-gray-900 text-sm sm:text-base font-black uppercase tracking-wide hover:bg-gray-200">✍️ Manual</button>
+            </div>
+            {!scanLabel&&<p className="text-xs text-gray-500 mt-2 text-center">{deathDocDone?"Tap the next document above to scan or upload it":"Tap MCCD, BO, VOD or LE above, then Scan, Upload or Manual"}</p>}</>}
+            {ciManual&&<p className="text-sm text-gray-700 mt-1 text-center font-bold">✍️ Manual entry — type the details below. <button type="button" onClick={()=>{setCiManual(false);setNoDeathDoc(false);}} className="underline">Scan instead</button></p>}
             {scanOpen&&<DocumentScanner labels={["MCCD","Coroners BO","VOD","LE","CRA","OTHER"]} defaultLabel={scanLabel||undefined} readLabels={READ_LABELS} onRead={readDocument} lockedLabels={deathDocDone?[]:["CRA","OTHER"]} fileBase={{fh:FUNERAL_HOMES.find(f=>f.id===(isFD?user.funeralHomeId:selFH))?.name,lastName:form.lastName,dod:form.dod}} onClose={()=>setScanOpen(false)}
               prefixLabel={false} onSave={(file,lbl)=>{setScanPick("");setForm(f=>{const pw=lbl==="Coroners BO"?"BO":lbl;return{...f,checkInDocs:[...(f.checkInDocs||[]),(lastScanRef.current={label:lbl,name:file.name,file})],paperwork:PAPERWORK_OPTIONS.includes(pw)&&!f.paperwork.includes(pw)?[...f.paperwork,pw]:f.paperwork};});}}/>}
             {(form.checkInDocs||[]).length>0&&<div className="mt-3">
@@ -2331,6 +2333,7 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
               </div>
               {errors.sex&&<p className="text-red-500 text-xs mt-1">{errors.sex}</p>}
             </Field>
+            <Field label="Does this deceased have an infectious disease? *"><div className="grid grid-cols-2 gap-2">{["Yes","No"].map(v=><button key={v} type="button" onClick={()=>setF("infectious",v)} className={"py-3 rounded-xl border-2 font-black text-sm uppercase transition "+(form.infectious===v?(v==="Yes"?"bg-red-700 text-white border-red-700":"bg-red-500 text-white border-red-500"):"border-gray-200 text-gray-600 hover:border-gray-400")}>{v==="Yes"?"☣ YES — INFECTIOUS":"NO"}</button>)}</div>{errors.infectious&&<p className="text-red-500 text-xs mt-1">{errors.infectious}</p>}</Field>
           </div>
 
           <div className={s.card}>
@@ -2384,8 +2387,7 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
             </Field>
             <Field label="WEIGHT (IF KNOWN)">
               <input className={s.inp} placeholder="e.g. 85kg" value={form.weight} onChange={e=>setF("weight",e.target.value)}/>
-            <Field label="Does this deceased have an infectious disease? *"><div className="grid grid-cols-2 gap-2">{["Yes","No"].map(v=><button key={v} type="button" onClick={()=>setF("infectious",v)} className={"py-3 rounded-xl border-2 font-black text-sm uppercase transition "+(form.infectious===v?(v==="Yes"?"bg-red-600 text-white border-red-600":"bg-green-600 text-white border-green-600"):"border-gray-200 text-gray-600 hover:border-gray-400")}>{v==="Yes"?"☣ YES — INFECTIOUS":"NO"}</button>)}</div>{errors.infectious&&<p className="text-red-500 text-xs mt-1">{errors.infectious}</p>}</Field>
-            <Field label="Pacemaker Fitted"><button type="button" onClick={()=>setF("pacemaker",!form.pacemaker)} className={"w-full py-3 rounded-xl border-2 font-black text-sm uppercase transition "+(form.pacemaker?"bg-red-600 text-white border-red-600":"border-gray-200 text-gray-600 hover:border-red-400")}>⚠️ {form.pacemaker?"YES — PACEMAKER FITTED":"No Pacemaker"}</button></Field>
+            <Field label="Pacemaker Fitted"><div className="grid grid-cols-2 gap-2">{[[true,"⚠️ YES — PACEMAKER"],[false,"NO"]].map(([v,l])=><button key={l} type="button" onClick={()=>setF("pacemaker",v)} className={"py-3 rounded-xl border-2 font-black text-sm uppercase transition "+(!!form.pacemaker===v?(v?"bg-red-600 text-white border-red-600":"bg-gray-900 text-white border-gray-900"):"border-gray-200 text-gray-600 hover:border-gray-400")}>{l}</button>)}</div></Field>
             </Field>
           </div>
 
