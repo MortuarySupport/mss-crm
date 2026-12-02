@@ -1580,6 +1580,7 @@ function HomeScreen({user,cases,onAction,lockOpen,onToggleLock,onUpdateCase}) {
     {label:isFD?"📝 2ND NOTES":"📝 ALL 2ND NOTES",action:"secondnotes",show:isMSS||isFD},
     {label:"📄 DR REF",action:"drref",show:isFD},
     {label:"💍 VALUABLES",action:"valuables",show:isFD},
+    {label:"💡 REQUESTS",action:"requests",show:isFD},
     {label:"📈 REPORTS",action:"reports",show:isMSS},
     {label:"✔️ APPROVALS",action:"approvals",show:isMSS},
   ].filter(b=>b.show);
@@ -1607,7 +1608,7 @@ function HomeScreen({user,cases,onAction,lockOpen,onToggleLock,onUpdateCase}) {
             {staffRow([["checkin","✅ CHECK IN"],["checkout","🚐 CHECK OUT"],["drrefs","📄 DR REFS"],["lock",lockOpen?"🔒 LOCKED · NO TIME OUT":"🔓 LOCK",lockOpen?"bg-green-600 text-white border-green-600 hover:bg-green-700":""]])}
             {staffRow([["mastercalendar","📅 MASTER CAL"],["vehicles","🚗 VEHICLE & STAFF"],["mycases","📋 MY CASES"],["reports","📈 REPORTS"]])}
             {staffRow([["approvals","✔️ APPROVALS"],["nameplates","🪧 NAME PLATES"],["ashes","🏺 ASHES REGISTER"],["vehiclelog","🚗 VEHICLE LOG"]])}
-            {staffRow([["nsnalabels","🏷️ NSNA LABELS"],["leuracerts","🔥 LEURA CERTS"],["valuables","💍 VALUABLES"]],"75%")}
+            {staffRow([["nsnalabels","🏷️ NSNA LABELS"],["leuracerts","🔥 LEURA CERTS"],["valuables","💍 VALUABLES"],["requests","💡 REQUESTS"]])}
             <div className="mt-6"><PrepBoard cases={cases.filter(x=>x.status!=="part")} onAction={onAction} onUpdateCase={onUpdateCase}/></div>
           </>;})()
         :!isTransfer&&<><div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
@@ -1629,6 +1630,7 @@ function HomeScreen({user,cases,onAction,lockOpen,onToggleLock,onUpdateCase}) {
         <button onClick={()=>onAction("changes")} className={s.btnLgL}>🔄 CHANGES</button>
         <button onClick={()=>onAction("ashes")} className={s.btnLgL}>🏺 ASHES REGISTER</button>
         <button onClick={()=>onAction("valuables")} className={s.btnLgL}>💍 VALUABLES</button>
+        <button onClick={()=>onAction("requests")} className={s.btnLgL}>💡 REQUESTS</button>
         <button onClick={()=>onAction("vehiclelog")} className={s.btnLgL}>🚗 VEHICLE LOG</button>
         <button onClick={()=>onAction("nameplates")} className={s.btnLgL}>🪧 NAME PLATES</button>
         <button onClick={()=>onAction("prices")} className={s.btnLgL}>💲 PRICE LIST</button>
@@ -4144,6 +4146,115 @@ function ValuablesView({user,cases,onUpdateCase,onBack,readOnly}){
               :readOnly?<span className="px-3 py-2 rounded-xl bg-amber-100 text-amber-800 text-xs font-black uppercase">Held at MSS</span>
               :<button onClick={()=>open(c)} className="px-4 py-2.5 rounded-xl bg-gray-900 text-white text-xs font-black uppercase">💍 Sign out</button>}</div>
           </div>
+        </div>);})}</div>
+    </div>);
+}
+
+// ─── REQUESTS — FDs & staff ask for new features / fixes; Admin approves ─────
+const REQ_KEY="feature_requests";
+const REQ_TYPES=[["new","✨ Something new"],["fix","🛠 Fix a problem"],["change","✏️ Change something"]];
+const REQ_STATUS={new:["New – awaiting review","bg-amber-100 text-amber-800"],approved:["Approved","bg-blue-100 text-blue-800"],progress:["Being built","bg-purple-100 text-purple-800"],done:["Done ✓","bg-green-100 text-green-800"],declined:["Not going ahead","bg-gray-200 text-gray-700"]};
+async function loadRequests(){
+  const r=await sb(`app_settings?key=eq.${REQ_KEY}&select=value`);
+  if(!r?.length)return [];
+  try{return JSON.parse(r[0].value||"[]")||[];}catch(e){return [];}
+}
+// Re-reads the latest list before every change so two people saving at once don't overwrite each other
+async function mutateRequests(fn){
+  const list=await loadRequests();const next=fn(list)||list;
+  await sb(`app_settings?on_conflict=key`,{method:"POST",body:JSON.stringify({key:REQ_KEY,value:JSON.stringify(next.slice(0,1000)),updated_at:new Date().toISOString()}),prefer:"resolution=merge-duplicates,return=representation"});
+  return next;
+}
+function reqBrief(q){
+  return `LUMIÈRE CHANGE REQUEST ${q.ref}
+Type: ${(REQ_TYPES.find(x=>x[0]===q.type)||[])[1]||q.type}
+From: ${q.by} (${q.role==="fd"?"Funeral Director":q.role==="admin"?"Admin":"MSS Staff"})${q.fhName?" – "+q.fhName:""}
+Screen / area: ${q.area||"—"}
+Requested: ${new Date(q.at).toLocaleString("en-AU")}
+
+REQUEST
+${q.text}
+${(q.thread||[]).length?"\nCONVERSATION\n"+q.thread.map(m=>`- ${m.by}: ${m.text}`).join("\n"):""}
+Status: ${REQ_STATUS[q.status]?.[0]||q.status}`;
+}
+function RequestsView({user,onBack}){
+  const isAdmin=user?.role==="admin";
+  const [list,setList]=useState(null),[err,setErr]=useState(""),[busy,setBusy]=useState(false);
+  const [type,setType]=useState("new"),[area,setArea]=useState(""),[text,setText]=useState("");
+  const [tab,setTab]=useState(isAdmin?"new":"mine"),[open,setOpen]=useState(null),[reply,setReply]=useState("");
+  async function refresh(){try{setList(await loadRequests());}catch(e){setErr("Couldn't load requests: "+(e.message||e));}}
+  useEffect(()=>{refresh();},[]);
+  const fdTo=fhId=>fhId&&fhId!=="OTHER"&&typeof getFHContacts==="function"?getFHContacts(fhId):[];
+  async function submit(){
+    if(text.trim().length<5)return alert("Please describe what you need.");
+    setBusy(true);
+    try{
+      const ref="REQ-"+String(Date.now()).slice(-6);
+      const q={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),ref,at:new Date().toISOString(),by:user?.name||"",byId:user?.id||"",role:user?.role||"",fhId:user?.funeralHomeId||"",fhName:user?.role==="fd"?(FUNERAL_HOMES.find(f=>f.id===user?.funeralHomeId)?.name||""):"",type,area:area.trim(),text:text.trim(),status:"new",thread:[]};
+      const next=await mutateRequests(l=>[q,...l]);setList(next);setText("");setArea("");
+      logActivity(user,"💡 REQUEST SENT",`${ref}: ${q.text.slice(0,80)}`,"","");
+      sendAppEmail("info@mortuarysupport.com.au",`💡 New Lumière request ${ref} — ${q.by}${q.fhName?" ("+q.fhName+")":""}`,`A new request has been sent in Lumière and is waiting for your approval.\n\n${reqBrief(q)}\n\nReview it: Lumière › 💡 REQUESTS`).catch(()=>{});
+      alert(`✓ Sent (${ref}). MSS will review it and you'll see the status here.`);
+    }catch(e){alert("Couldn't send: "+(e.message||e));}
+    setBusy(false);
+  }
+  async function update(q,patch,msg,notify){
+    setBusy(true);
+    try{
+      const next=await mutateRequests(l=>l.map(x=>x.id!==q.id?x:{...x,...patch,thread:msg?[...(x.thread||[]),{at:new Date().toISOString(),by:user?.name||"",admin:isAdmin,text:msg}]:(x.thread||[]),updatedAt:new Date().toISOString()}));
+      setList(next);setReply("");
+      const nq=next.find(x=>x.id===q.id);
+      if(notify&&nq){
+        const to=nq.role==="fd"?fdTo(nq.fhId):[];
+        const lines=`Hi${nq.fhName?" "+nq.fhName+" team":""},\n\nAn update on your Lumière request ${nq.ref}:\n\n"${nq.text.slice(0,300)}"\n\nStatus: ${REQ_STATUS[nq.status][0]}${msg?"\n\nMessage from MSS: "+msg:""}\n\nSee it any time in Lumière › 💡 REQUESTS.${typeof MSS_FOOTER!=="undefined"?MSS_FOOTER:""}`;
+        if(to.length)sendAppEmail(to.join(","),`Your Lumière request ${nq.ref} — ${REQ_STATUS[nq.status][0]}`,lines).catch(()=>{});
+      }
+      if(patch.status)logActivity(user,"💡 REQUEST "+REQ_STATUS[patch.status][0].toUpperCase(),`${q.ref}: ${q.text.slice(0,80)}`,"","");
+    }catch(e){alert("Couldn't save: "+(e.message||e));}
+    setBusy(false);
+  }
+  function copyBrief(q){const b=reqBrief(q);navigator.clipboard?.writeText(b).then(()=>alert("✓ Copied. Paste it into Claude to have it built."),()=>window.prompt("Copy this:",b));}
+  if(err)return <div className="max-w-3xl mx-auto px-4 py-6"><p className="text-red-600 font-bold">{err}</p><button onClick={onBack} className={s.btnGhost+" mt-4 px-4 py-2"}>← Back</button></div>;
+  const mine=(list||[]).filter(q=>isAdmin||q.byId===user?.id||(user?.role==="fd"&&q.fhId&&q.fhId===user?.funeralHomeId));
+  const groups=isAdmin?[["new","To review"],["approved","Approved"],["progress","Being built"],["done","Done"],["declined","Declined"]]:[];
+  const shown=isAdmin?mine.filter(q=>q.status===tab):mine;
+  const inp="w-full border-2 border-gray-200 rounded-xl px-3 py-2.5 text-base focus:border-gray-900 outline-none";
+  return(
+    <div className="max-w-3xl mx-auto px-4 py-4">
+      <button onClick={onBack} className={`${s.btnGhost} w-full mb-4 py-2`}>← BACK TO HOME</button>
+      <h2 className="text-xl font-black text-gray-900 mb-1">💡 Requests</h2>
+      <p className="text-sm text-gray-500 mb-4">{isAdmin?"Ideas and fixes sent in by funeral directors and staff. Approve, reply, then copy the brief to have it built.":"Thought of something Lumière should do, or something that isn't working? Tell us here. MSS reviews every request and you'll see the status below."}</p>
+      {!isAdmin&&<div className="bg-white border-2 border-gray-200 rounded-2xl p-4 mb-5">
+        <div className="grid grid-cols-3 gap-2 mb-3">{REQ_TYPES.map(([k,l])=><button key={k} type="button" onClick={()=>setType(k)} className={"py-3 px-2 rounded-xl border-2 text-xs sm:text-sm font-black "+(type===k?"bg-gray-900 text-white border-gray-900":"border-gray-200 text-gray-700")}>{l}</button>)}</div>
+        <input className={inp+" mb-2"} placeholder="Which screen? e.g. Check In, Calendar, My Cases (optional)" value={area} onChange={e=>setArea(e.target.value)}/>
+        <textarea className={inp+" min-h-[110px]"} placeholder={type==="fix"?"What happened, and what did you expect to happen?":"What would you like Lumière to do? The more detail the better."} value={text} onChange={e=>setText(e.target.value)}/>
+        <button onClick={submit} disabled={busy} className="w-full mt-3 py-3.5 rounded-xl bg-gray-900 text-white font-black text-sm uppercase disabled:opacity-40">{busy?"Sending…":"💡 Send request"}</button>
+      </div>}
+      {isAdmin&&<div className="flex flex-wrap gap-2 mb-4">{groups.map(([k,l])=>{const n=mine.filter(q=>q.status===k).length;return <button key={k} onClick={()=>setTab(k)} className={"px-4 py-2.5 rounded-xl border-2 text-sm font-black "+(tab===k?"bg-gray-900 border-gray-900 text-white":"bg-white border-gray-200 text-gray-700")}>{l} · {n}</button>;})}</div>}
+      {!isAdmin&&<p className="text-xs font-black uppercase text-gray-500 mb-2">Your requests</p>}
+      {list===null&&<p className="text-gray-400 py-6 text-center">Loading…</p>}
+      {list&&shown.length===0&&<p className="text-gray-400 py-8 text-center">{isAdmin?"Nothing here.":"No requests yet."}</p>}
+      <div className="space-y-3">{shown.map(q=>{const st=REQ_STATUS[q.status]||[q.status,"bg-gray-100"];const isOpen=open===q.id;return(
+        <div key={q.id} className="bg-white border-2 border-gray-200 rounded-2xl p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2 cursor-pointer" onClick={()=>{setOpen(isOpen?null:q.id);setReply("");}}>
+            <div className="flex-1 min-w-[200px]">
+              <div className="text-xs text-gray-500"><b>{q.ref}</b> · {(REQ_TYPES.find(x=>x[0]===q.type)||[])[1]} · {new Date(q.at).toLocaleDateString("en-AU",{day:"numeric",month:"short"})}{isAdmin?` · ${q.by}${q.fhName?" ("+q.fhName+")":""}`:""}{q.area?` · ${q.area}`:""}</div>
+              <div className={"text-sm text-gray-900 mt-1 "+(isOpen?"whitespace-pre-wrap":"line-clamp-2")}>{q.text}</div>
+            </div>
+            <span className={"px-3 py-1 rounded-full text-xs font-black "+st[1]}>{st[0]}</span>
+          </div>
+          {isOpen&&<div className="mt-3 border-t border-gray-100 pt-3">
+            {(q.thread||[]).length>0&&<div className="space-y-2 mb-3">{q.thread.map((m,i)=><div key={i} className={"max-w-[85%] rounded-2xl px-3 py-2 text-sm "+(m.admin?"bg-gray-900 text-white ml-auto":"bg-gray-100 text-gray-900")}><div className="text-[10px] font-bold opacity-70">{m.by} · {new Date(m.at).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}</div>{m.text}</div>)}</div>}
+            <div className="flex gap-2"><input className={inp+" py-2"} placeholder={isAdmin?"Reply (emailed to the funeral director)":"Add more detail…"} value={reply} onChange={e=>setReply(e.target.value)}/>
+              <button disabled={busy||!reply.trim()} onClick={()=>update(q,{},reply.trim(),isAdmin)} className="px-4 rounded-xl bg-gray-900 text-white text-xs font-black uppercase disabled:opacity-30">Send</button></div>
+            {isAdmin&&<div className="flex flex-wrap gap-2 mt-3">
+              {q.status!=="approved"&&<button disabled={busy} onClick={()=>update(q,{status:"approved"},reply.trim(),true)} className="px-3 py-2 rounded-xl bg-blue-600 text-white text-xs font-black uppercase">✓ Approve</button>}
+              {q.status!=="progress"&&q.status!=="declined"&&<button disabled={busy} onClick={()=>update(q,{status:"progress"},reply.trim(),true)} className="px-3 py-2 rounded-xl bg-purple-600 text-white text-xs font-black uppercase">🔨 Being built</button>}
+              {q.status!=="done"&&q.status!=="declined"&&<button disabled={busy} onClick={()=>update(q,{status:"done"},reply.trim(),true)} className="px-3 py-2 rounded-xl bg-green-600 text-white text-xs font-black uppercase">✓ Done</button>}
+              {q.status!=="declined"&&<button disabled={busy} onClick={()=>{if(window.confirm("Decline this request? Add a reply first to explain why."))update(q,{status:"declined"},reply.trim(),true);}} className="px-3 py-2 rounded-xl border-2 border-gray-300 text-gray-600 text-xs font-black uppercase">✗ Decline</button>}
+              <button onClick={()=>copyBrief(q)} className="px-3 py-2 rounded-xl border-2 border-gray-900 text-xs font-black uppercase ml-auto">📋 Copy brief for Claude</button>
+            </div>}
+          </div>}
         </div>);})}</div>
     </div>);
 }
@@ -8127,6 +8238,7 @@ export default function App() {
   if(action==="leuracerts"&&(isAdmin||isMSS)) return wrap(<LeuraCertsView user={user} cases={liveCases} onBack={()=>setAction(null)}/>);
   if(action==="coffins"&&isAdmin) return wrap(<CoffinsView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
   if(action==="nsnalabels"&&(isAdmin||isMSS)) return wrap(<NsnaLabelsView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
+  if(action==="requests"&&(isAdmin||isMSS||user?.role==="fd")) return wrap(<RequestsView user={user} onBack={()=>setAction(null)}/>);
   if(action==="valuables"&&(isAdmin||isMSS)) return wrap(<ValuablesView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
   if(action==="valuables"&&user?.role==="fd") return wrap(<ValuablesView readOnly user={user} cases={liveCases.filter(c=>c.funeralHomeId===user.funeralHomeId)} onUpdateCase={()=>{}} onBack={()=>setAction(null)}/>);
   if(action==="ashes"&&(isAdmin||isMSS)) return wrap(<AshesRegister user={user} cases={liveCases} onBack={()=>setAction(null)}/>);
