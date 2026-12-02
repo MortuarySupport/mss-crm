@@ -1779,7 +1779,7 @@ Destination: ${coData?.destination || "—"}${leuraCremLine(coData)}
 
 ON DEPARTURE
 Departure checklist: Name Plate, ID Tag, Paperwork, Board and Valuables checked
-Valuables: ${hasVals?`${c.valuables} — ${VALS[coData?.valuablesStatus]||"—"}`:"Nil"}
+Valuables: ${hasVals?`${c.valuables} — ${VALS[coData?.valuablesStatus]||"—"}`:(VALS[coData?.valuablesStatus]?`None recorded — ${VALS[coData.valuablesStatus]}`:"Nil")}
 
 Thank you for entrusting Mortuary Support Services with the care of ${c.firstName} ${c.lastName}.${MSS_FOOTER}`;
 }
@@ -4636,9 +4636,11 @@ function CheckOutFlow({user,cases,onUpdateCase,onBack}) {
                   <span className={`text-base font-semibold ${checklist[item]?"text-green-800":"text-gray-700"}`}>{item}</span>
                 </div>
                 {/* Valuables detail under the valuables checklist item */}
-                {item==="Check / Collect Valuables"&&hasValuables&&checklist[item]&&(
-                  <div className="ml-12 mb-3 bg-amber-50 border border-amber-200 rounded-xl p-4">
-                    <p className="text-xs font-black uppercase text-amber-700 mb-2">Valuables on file: <span className="text-amber-900">{valuablesDescription}</span></p>
+                {item==="Check / Collect Valuables"&&checklist[item]&&(
+                  <div className={"ml-12 mb-3 rounded-xl p-4 border "+(hasValuables?"bg-amber-50 border-amber-200":"bg-gray-50 border-gray-200")}>
+                    {hasValuables
+                      ?<p className="text-xs font-black uppercase text-amber-700 mb-2">Valuables on file: <span className="text-amber-900">{valuablesDescription}</span></p>
+                      :<p className="text-xs font-black uppercase text-gray-500 mb-2">No valuables recorded — if there are any, choose where they're going:</p>}
                     <p className="text-xs font-black uppercase text-gray-600 mb-2">Valuables status: {errors.valuables&&<span className="text-red-500">({errors.valuables})</span>}</p>
                     <div className="flex flex-col gap-2">
                       {[
@@ -4646,7 +4648,7 @@ function CheckOutFlow({user,cases,onUpdateCase,onBack}) {
                         ["YES_FD","✓ Yes — Collected by Funeral Director","bg-blue-600"],
                         ["NO_MSS","✗ No — Remaining at MSS","bg-red-500"],
                       ].map(([val,label,col])=>(
-                        <button key={val} onClick={()=>{setValuablesStatus(val);setErrors(e=>({...e,valuables:""}));}}
+                        <button key={val} onClick={()=>{setValuablesStatus(v=>(!hasValuables&&v===val)?"":val);setErrors(e=>({...e,valuables:""}));}}
                           className={`py-2.5 px-4 rounded-xl text-xs font-black uppercase transition text-left ${valuablesStatus===val?`${col} text-white`:"bg-white border-2 border-gray-200 text-gray-600 hover:border-gray-500"}`}>
                           {label}
                         </button>
