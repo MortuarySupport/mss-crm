@@ -1774,7 +1774,7 @@ CHECK OUT DETAILS
 Checked Out: ${fmtDTDay(coData?.checkedOutAt || new Date().toISOString())}
 Collected By: ${by}${role?" ("+role+")":""}
 Disposition: ${coData?.disposition || "—"}
-Destination: ${coData?.destination || "—"}
+Destination: ${coData?.destination || "—"}${leuraCremLine(coData)}
 
 ON DEPARTURE
 Departure checklist: Name Plate, ID Tag, Paperwork, Board and Valuables checked
@@ -1783,6 +1783,15 @@ Valuables: ${hasVals?`${c.valuables} — ${VALS[coData?.valuablesStatus]||"—"}
 Thank you for entrusting Mortuary Support Services with the care of ${c.firstName} ${c.lastName}.${MSS_FOOTER}`;
 }
 
+
+// Leura cremations: booked in for the next business day after check-out (weekends + NSW public holidays skipped)
+const NSW_HOLIDAYS=new Set(["2026-01-01","2026-01-26","2026-04-03","2026-04-06","2026-06-08","2026-10-05","2026-12-25","2026-12-28","2027-01-01","2027-01-26","2027-03-26","2027-03-29","2027-06-14","2027-10-04","2027-12-27","2027-12-28"]);
+function nextBusinessDay(d){const x=new Date(d);for(;;){x.setDate(x.getDate()+1);const k=`${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`;if(x.getDay()!==0&&x.getDay()!==6&&!NSW_HOLIDAYS.has(k))return x;}}
+function leuraCremLine(co){
+  if(!/leura/i.test(co?.destination||"")||(co?.disposition&&!/crem/i.test(co.disposition)))return "";
+  const d=nextBusinessDay(co?.checkedOutAt||new Date());
+  return `\nCremation Scheduled: ${d.toLocaleDateString("en-AU",{weekday:"long"})} – ${String(d.getDate()).padStart(2,"0")}/${String(d.getMonth()+1).padStart(2,"0")}/${String(d.getFullYear()).slice(2)}`;
+}
 
 function buildApproveEmail(c, prep, billable, otherUsed) {
   const prepList = (prep.prepOptions || []).map(p => PREP_OPTIONS.find(x => x.label === p)?.short || p).join(", ") || "—";
