@@ -465,6 +465,7 @@ const s = {
   btnDark:"px-6 py-3 rounded-xl bg-gray-900 hover:bg-gray-700 text-white font-bold text-sm uppercase tracking-wide transition",
   btnGhost:"px-6 py-3 rounded-xl border-2 border-gray-300 text-gray-700 hover:border-gray-900 font-bold text-sm uppercase tracking-wide transition",
   btnLg:"w-full py-5 rounded-2xl bg-gray-900 hover:bg-gray-700 text-white font-bold text-sm uppercase tracking-wide transition",
+  btnLgL:"w-full py-5 pl-[25%] pr-2 text-left rounded-2xl bg-gray-900 hover:bg-gray-700 text-white font-bold text-sm uppercase tracking-wide transition",
   btnLgGhost:"w-full py-5 rounded-2xl border-2 border-gray-200 hover:border-gray-900 text-gray-800 font-bold text-sm uppercase tracking-wide transition bg-white",
   card:"bg-white border border-gray-200 rounded-2xl p-6 mb-4",
   section:"text-xs font-bold text-gray-500 uppercase tracking-widest mb-3",
@@ -1587,20 +1588,20 @@ function HomeScreen({user,cases,onAction,lockOpen,onToggleLock,onUpdateCase}) {
     <div className="max-w-7xl mx-auto px-4 py-4">
 
       {isAdmin&&<div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
-        <button onClick={()=>onAction("dashboard")} className={s.btnLg}>📊 DASHBOARD</button>
-        <button onClick={()=>onAction("mastercalendar")} className={s.btnLg}>📅 MASTER CAL</button>
-        <button onClick={()=>onAction("vehicles")} className={s.btnLg}>🚗 VEHICLE & STAFF</button>
-        <button onClick={onToggleLock} title={lockOpen?"You won't be logged out for inactivity. Tap to turn the time out back on.":"Stop the 5-minute time out until you log out"} className={s.btnLg+(lockOpen?" bg-green-600 text-white border-green-600 hover:bg-green-700":"")}>{lockOpen?"🔒 LOCKED · NO TIME OUT":"🔓 LOCK"}</button>
+        <button onClick={()=>onAction("dashboard")} className={s.btnLgL}>📊 DASHBOARD</button>
+        <button onClick={()=>onAction("mastercalendar")} className={s.btnLgL}>📅 MASTER CAL</button>
+        <button onClick={()=>onAction("vehicles")} className={s.btnLgL}>🚗 VEHICLE & STAFF</button>
+        <button onClick={onToggleLock} title={lockOpen?"You won't be logged out for inactivity. Tap to turn the time out back on.":"Stop the 5-minute time out until you log out"} className={s.btnLgL+(lockOpen?" bg-green-600 text-white border-green-600 hover:bg-green-700":"")}>{lockOpen?"🔒 LOCKED · NO TIME OUT":"🔓 LOCK"}</button>
       </div>}
 
 
       {isFD
         ?<div className="grid grid-cols-2 gap-3 max-w-sm mx-auto mb-3">
-          {[...row1,...row2].map(b=>(<button key={b.action} onClick={()=>onAction(b.action)} className={s.btnLg}>{b.label}</button>))}
+          {[...row1,...row2].map(b=>(<button key={b.action} onClick={()=>onAction(b.action)} className={s.btnLgL}>{b.label}</button>))}
         </div>
         :!isAdmin&&isMSS
         ?(()=>{const staffRow=(items,width)=>(<div className="flex gap-3 mb-3 mx-auto" style={{maxWidth:width||"100%"}}>
-            {items.map(([a,l,x])=>(<button key={a} onClick={()=>a==="lock"?onToggleLock():onAction(a)} className={s.btnLg.replace("text-sm","text-[11px] sm:text-sm")+" flex-1 min-w-0 px-1 break-words "+(x||"")}>{l}</button>))}</div>);
+            {items.map(([a,l,x])=>(<button key={a} onClick={()=>a==="lock"?onToggleLock():onAction(a)} className={s.btnLg.replace("text-sm","text-[11px] sm:text-sm")+" flex-1 min-w-0 px-1 text-left break-words "+(x||"")}><span className="block pl-[25%]">{l}</span></button>))}</div>);
           return <>
             {staffRow([["dashboard","📊 DASHBOARD","bg-green-600 hover:bg-green-700"],["mortuary","🏥 MORTUARY","bg-red-600 hover:bg-red-700"],["secondnotes","📝 ALL 2ND NOTES"],["calendar","📆 CALENDAR"]])}
             {staffRow([["checkin","✅ CHECK IN"],["checkout","🚐 CHECK OUT"],["drrefs","📄 DR REFS"],["lock",lockOpen?"🔒 LOCKED · NO TIME OUT":"🔓 LOCK",lockOpen?"bg-green-600 text-white border-green-600 hover:bg-green-700":""]])}
@@ -1610,10 +1611,10 @@ function HomeScreen({user,cases,onAction,lockOpen,onToggleLock,onUpdateCase}) {
             <div className="mt-6"><PrepBoard cases={cases.filter(x=>x.status!=="part")} onAction={onAction} onUpdateCase={onUpdateCase}/></div>
           </>;})()
         :!isTransfer&&<><div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
-          {row1.map(b=>(<button key={b.action} onClick={()=>onAction(b.action)} className={s.btnLg}>{b.label}</button>))}
+          {row1.map(b=>(<button key={b.action} onClick={()=>onAction(b.action)} className={s.btnLgL}>{b.label}</button>))}
         </div>
         {row2.length>0&&<div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {row2.map(b=>(<button key={b.action} onClick={()=>onAction(b.action)} className={s.btnLg}>{b.label}</button>))}
+          {row2.map(b=>(<button key={b.action} onClick={()=>onAction(b.action)} className={s.btnLgL}>{b.label}</button>))}
         </div>}</>
       }
       {isTransfer&&<div className="grid grid-cols-1 gap-3 mt-3 max-w-xs mx-auto w-full">
@@ -1622,19 +1623,19 @@ function HomeScreen({user,cases,onAction,lockOpen,onToggleLock,onUpdateCase}) {
         <button onClick={()=>onAction("transfers")} className={s.btnLg}>📋 MY TRANSFERS</button>
       </div>}
       {isAdmin&&<div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
-        <button onClick={()=>onAction("pins")} className={s.btnLg}>🔢 PINS</button>
-        <button onClick={()=>onAction("activitylog")} className={s.btnLg}>📝 ACTIVITY</button>
-        <button onClick={()=>onAction("invoicing")} className={s.btnLg}>💰 INVOICING</button>
-        <button onClick={()=>onAction("changes")} className={s.btnLg}>🔄 CHANGES</button>
-        <button onClick={()=>onAction("ashes")} className={s.btnLg}>🏺 ASHES REGISTER</button>
-        <button onClick={()=>onAction("valuables")} className={s.btnLg}>💍 VALUABLES</button>
-        <button onClick={()=>onAction("vehiclelog")} className={s.btnLg}>🚗 VEHICLE LOG</button>
-        <button onClick={()=>onAction("nameplates")} className={s.btnLg}>🪧 NAME PLATES</button>
-        <button onClick={()=>onAction("prices")} className={s.btnLg}>💲 PRICE LIST</button>
-        <button onClick={()=>onAction("drrefs")} className={s.btnLg}>📄 DR REFS</button>
-        <button onClick={()=>onAction("nsnalabels")} className={s.btnLg}>🏷️ NSNA LABELS</button>
-        <button onClick={()=>onAction("leuracerts")} className={s.btnLg}>🔥 LEURA CERTS</button>
-        <button onClick={()=>onAction("coffins")} className={s.btnLg}>⚰️ COFFINS</button>
+        <button onClick={()=>onAction("pins")} className={s.btnLgL}>🔢 PINS</button>
+        <button onClick={()=>onAction("activitylog")} className={s.btnLgL}>📝 ACTIVITY</button>
+        <button onClick={()=>onAction("invoicing")} className={s.btnLgL}>💰 INVOICING</button>
+        <button onClick={()=>onAction("changes")} className={s.btnLgL}>🔄 CHANGES</button>
+        <button onClick={()=>onAction("ashes")} className={s.btnLgL}>🏺 ASHES REGISTER</button>
+        <button onClick={()=>onAction("valuables")} className={s.btnLgL}>💍 VALUABLES</button>
+        <button onClick={()=>onAction("vehiclelog")} className={s.btnLgL}>🚗 VEHICLE LOG</button>
+        <button onClick={()=>onAction("nameplates")} className={s.btnLgL}>🪧 NAME PLATES</button>
+        <button onClick={()=>onAction("prices")} className={s.btnLgL}>💲 PRICE LIST</button>
+        <button onClick={()=>onAction("drrefs")} className={s.btnLgL}>📄 DR REFS</button>
+        <button onClick={()=>onAction("nsnalabels")} className={s.btnLgL}>🏷️ NSNA LABELS</button>
+        <button onClick={()=>onAction("leuracerts")} className={s.btnLgL}>🔥 LEURA CERTS</button>
+        <button onClick={()=>onAction("coffins")} className={s.btnLgL}>⚰️ COFFINS</button>
       </div>}
 
     </div>
@@ -3415,7 +3416,7 @@ function MortuaryFlow({user,cases,onUpdateCase,onBack}) {
           const has=!!(byFH[fh.id]?.length);
           const hasNew=byFH[fh.id]?.some(x=>!x.acceptedAt);
           const hasChanges=byFH[fh.id]?.some(x=>x.pendingChanges?.length>0);
-      return <button key={fh.id} disabled={!has} onClick={()=>setSelFH(fh)} className={`relative py-4 px-2 rounded-2xl border-2 text-xs sm:text-sm font-bold text-center transition ${has?(hasChanges?"border-orange-400 bg-orange-50 text-gray-900 hover:border-orange-600":"border-gray-200 hover:border-gray-900 bg-white text-gray-900"):"border-gray-100 bg-gray-50 text-gray-300 cursor-not-allowed"}`}>{hasNew&&<span className="absolute top-2 right-2 w-3 h-3 bg-green-500 rounded-full border-2 border-white animate-pulse"/>}{hasChanges&&<span className="absolute top-2 left-2 w-3 h-3 bg-orange-500 rounded-full border-2 border-white animate-pulse"/>}{fh.name}{has&&<div className="text-xs font-normal text-gray-400 mt-1">{byFH[fh.id].length} case{byFH[fh.id].length>1?"s":""}</div>}</button>;
+      return <button key={fh.id} disabled={!has} onClick={()=>setSelFH(fh)} className={`relative py-4 pl-[25%] pr-2 rounded-2xl border-2 text-xs sm:text-sm font-bold text-left transition ${has?(hasChanges?"border-orange-400 bg-orange-50 text-gray-900 hover:border-orange-600":"border-gray-200 hover:border-gray-900 bg-white text-gray-900"):"border-gray-100 bg-gray-50 text-gray-300 cursor-not-allowed"}`}>{hasNew&&<span className="absolute top-2 right-2 w-3 h-3 bg-green-500 rounded-full border-2 border-white animate-pulse"/>}{hasChanges&&<span className="absolute top-2 left-2 w-3 h-3 bg-orange-500 rounded-full border-2 border-white animate-pulse"/>}{fh.name}{has&&<div className="text-xs font-normal text-gray-400 mt-1">{byFH[fh.id].length} case{byFH[fh.id].length>1?"s":""}</div>}</button>;
         })}
       </div>
       </div>
@@ -4512,7 +4513,7 @@ function CheckOutFlow({user,cases,onUpdateCase,onBack}) {
             <p className={`${s.section} mb-0`}>{isFD?"Your Cases":"Select Funeral Director"}</p>
             {!isFD&&<button onClick={()=>setShowPast(!showPast)} className="text-xs font-bold text-gray-500 border border-gray-300 rounded-lg px-3 py-1.5 hover:border-gray-700 transition">{showPast?"Current":"Past Cases"}</button>}
           </div>
-          {!isFD&&<div className="grid grid-cols-2 gap-3 mb-4">{sortAlpha(FUNERAL_HOMES,"name").filter(fh=>(showPast?pastFHIds:activeFHIds).includes(fh.id)).map(fh=><button key={fh.id} onClick={()=>{setSelFH(fh);setStep(3);}} className="py-5 px-4 rounded-2xl border-2 border-gray-200 hover:border-gray-900 bg-white text-sm font-bold text-left transition">{fh.name}</button>)}{(showPast?pastFHIds:activeFHIds).length===0&&<p className="col-span-2 text-gray-400 text-center py-8">No cases available.</p>}</div>}
+          {!isFD&&<div className="grid grid-cols-2 gap-3 mb-4">{sortAlpha(FUNERAL_HOMES,"name").filter(fh=>(showPast?pastFHIds:activeFHIds).includes(fh.id)).map(fh=><button key={fh.id} onClick={()=>{setSelFH(fh);setStep(3);}} className="py-5 pl-[25%] pr-3 rounded-2xl border-2 border-gray-200 hover:border-gray-900 bg-white text-sm font-bold text-left transition">{fh.name}</button>)}{(showPast?pastFHIds:activeFHIds).length===0&&<p className="col-span-2 text-gray-400 text-center py-8">No cases available.</p>}</div>}
           {isFD&&<div className="space-y-3">{displayCases.sort((a,b)=>a.lastName.localeCompare(b.lastName)).map(c=><button key={c.id} onClick={()=>setSelCase(c)} className="w-full bg-white border-2 border-gray-200 hover:border-gray-900 rounded-2xl p-5 text-left transition"><div className="text-xl font-black text-gray-900">{(c.lastName||"").toUpperCase()}, {c.firstName}</div><div className="text-sm text-gray-500 mt-1">{c.caseRef}</div></button>)}{displayCases.length===0&&<p className="text-gray-400 text-center py-8">No current cases.</p>}</div>}
         </div>
       )}
