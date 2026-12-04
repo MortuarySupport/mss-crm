@@ -1581,6 +1581,7 @@ function HomeScreen({user,cases,onAction,lockOpen,onToggleLock,onUpdateCase}) {
     {label:"📄 DR REF",action:"drref",show:isFD},
     {label:"💍 VALUABLES",action:"valuables",show:isFD},
     {label:"💡 REQUESTS",action:"requests",show:isFD},
+    {label:"📣 STAFF BRIEF",action:"staffbrief",show:isFD&&BRIEF_FHS.includes(user?.funeralHomeId)},
     {label:"📈 REPORTS",action:"reports",show:isMSS},
     {label:"✔️ APPROVALS",action:"approvals",show:isMSS},
   ].filter(b=>b.show);
@@ -1631,6 +1632,7 @@ function HomeScreen({user,cases,onAction,lockOpen,onToggleLock,onUpdateCase}) {
         <button onClick={()=>onAction("ashes")} className={s.btnLgL}>🏺 ASHES REGISTER</button>
         <button onClick={()=>onAction("valuables")} className={s.btnLgL}>💍 VALUABLES</button>
         <button onClick={()=>onAction("requests")} className={s.btnLgL}>💡 REQUESTS</button>
+        <button onClick={()=>onAction("staffbrief")} className={s.btnLgL}>📣 STAFF BRIEF</button>
         <button onClick={()=>onAction("vehiclelog")} className={s.btnLgL}>🚗 VEHICLE LOG</button>
         <button onClick={()=>onAction("nameplates")} className={s.btnLgL}>🪧 NAME PLATES</button>
         <button onClick={()=>onAction("prices")} className={s.btnLgL}>💲 PRICE LIST</button>
@@ -4295,6 +4297,253 @@ function RequestsView({user,onBack}){
             </div>}
           </div>}
         </div>);})}</div>
+    </div>);
+}
+
+// ─── STAFF BRIEF — the FD's briefing for staff on the day, built from the 2nd Note + case ──────
+const BRIEF_FHS=["FH13","FH18","FH09","FH11","FH06"]; // Sydney Funerals Co, Gold Coast, Highland, Over The Rainbow, Funerals By Design
+const BRIEF_ROLES=["Funeral Director","Assistant Funeral Director","Conductor","Celebrant","Clergy","MC","Flowers","Welcome Table","Usher / Greeter","Livestream","AV","Photographer","Videographer","Musician","Organist","Singer","Bagpiper","Pallbearer (Staff)","Pallbearers (Family)","Hearse Driver","Mourning Car Driver","Caterer","Order of Service","Car Park / Traffic","Security","Dove / Butterfly Release","Admin Support","Other"];
+const BRIEF_TIMES=[["hearsePickup","Hearse pick up deceased"],["fdArrive","FD and Hearse arrive"],["staffArrive","Staff arrive"],["c1Begin","Ceremony 1 begins"],["c1End","Ceremony 1 concludes"],["c2Begin","Ceremony 2 begins"],["c2End","Ceremony 2 concludes"],["disposalAt","Burial / Cremation booked for"],["wakeAt","Wake booked for"]];
+const BRIEF_BRING=[["paperwork","Paperwork","MCCD, Crem Risk, A-Form, Dr Ref"],["flowers","Flowers",""],["oos","Order of Service",""],["tissues","Tissues",""],["water","Water","40 units FOC"],["table","Table","Small / Large"],["cloths","Table Cloths","White / Black"],["easel","Easel","Small / Large"],["mics","Mics and Stands",""],["speakers","Speakers","1, 2, 3, 4"],["lectern","Lectern","Small / Large"],["projector","Data Projector",""],["screen","Screen",""],["plinths","Plinths",""],["baskets","Baskets","Small / Large"]];
+const briefKey=id=>`staff_brief_${id}`;
+const longDate=d=>{if(!d)return "";const x=new Date(d+"T12:00:00");return isNaN(x)?d:x.toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long",year:"numeric"});};
+const mapUrl=q=>q?`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`:"";
+function briefFromNote(c,a,user){
+  a=a||{};const hm=v=>String(v||"").slice(0,5);
+  const pall=[a.pallIn&&`In: ${a.pallIn}`,a.pallOut&&`Out: ${a.pallOut}`,a.pallTrolley&&`Trolley/hand: ${a.pallTrolley}`,a.pallGraveside&&`Graveside: ${a.pallGraveside}`].filter(Boolean).join(" · ");
+  const flowers=[a.flowerType,a.flowerColours,a.coffinCover==="Yes"&&"coffin cover",a.deliverTo&&`deliver to ${a.deliverTo}`,a.pickUpTime&&`pick up ${hm(a.pickUpTime)}`].filter(Boolean).join(", ");
+  return{
+    deceased:`${c.firstName||a.firstName||""} ${(c.lastName||a.lastName||"").toUpperCase()}`.trim(),
+    date:a.funeralDate||"",serviceTime:hm(a.funeralTime),c1:a.funeralLocation||"",c2:"",disposalLoc:a.disposalLocation||"",disposal:a.disposition||c.prep?.disposition||"",wake:"",
+    dress:[a.staffDress,a.tie?`Tie: ${a.tie==="Yes"?"Y":"N"}`:""].filter(Boolean).join(" · "),guests:"",hearse:a.hearse||"",pickup:"MSS",
+    times:{hearsePickup:hm(a.collectionTime),c1Begin:hm(a.funeralTime)},
+    roles:[["Funeral Director",user?.role==="fd"?"":""],["Celebrant",""],["Flowers",flowers],["Welcome Table",""],["Livestream",""],["AV",""],["Pallbearer (Staff)",pall],["Hearse Driver",""],["Caterer",""]].map(([role,name])=>({role,name,mobile:""})),
+    bring:Object.fromEntries(BRIEF_BRING.map(([k,,d])=>[k,{on:k==="paperwork"||(k==="plinths"&&a.plinths==="Yes")||(k==="flowers"&&!!a.flowerType),detail:k==="flowers"?(flowers||d):d,who:k==="paperwork"?"FD":""}])),
+    comments:"",to:"",signOff:user?.name||"",
+  };
+}
+function briefHtml(b,fhName){
+  const e=s=>String(s??"").replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
+  const row=(l,v,link)=>`<tr><td style="border:1px solid #999;padding:5px 8px;width:38%;font-weight:bold;background:#f3f4f6">${e(l)}</td><td style="border:1px solid #999;padding:5px 8px">${e(v)}${link?` &nbsp;<a href="${link}">Google Map</a>`:""}</td></tr>`;
+  const tbl=(h,rows)=>`<table style="border-collapse:collapse;width:100%;margin:10px 0;font-family:Arial,sans-serif;font-size:13px"><tr><th colspan="2" style="text-align:left;background:#111827;color:#fff;padding:6px 8px">${e(h)}</th></tr>${rows}</table>`;
+  const times=BRIEF_TIMES.filter(([k])=>b.times?.[k]).map(([k,l])=>row(b.times[k],l)).join("");
+  const roles=(b.roles||[]).filter(r=>r.role&&(r.name||r.mobile)).map(r=>row(r.role,[r.name,r.mobile].filter(Boolean).join(" · "))).join("");
+  const bring=BRIEF_BRING.filter(([k])=>b.bring?.[k]?.on).map(([k,l])=>row(l+(b.bring[k].detail?` – ${b.bring[k].detail}`:""),b.bring[k].who||"")).join("");
+  return `<div style="font-family:Arial,sans-serif;font-size:14px;color:#111">
+<p>Hi everyone</p><p>Thank you for your assistance on the Funeral for the late <b>${e(b.deceased)}</b>.</p>
+${tbl("Ceremony",[row("Date and Day",longDate(b.date)),row("Time of Service",b.serviceTime),row("Ceremony 1 Location",b.c1,mapUrl(b.c1)),b.c2&&row("Ceremony 2 Location",b.c2,mapUrl(b.c2)),row((b.disposal||"Burial or Cremation")+" Location",b.disposalLoc,mapUrl(b.disposalLoc)),b.wake&&row("Wake Location",b.wake,mapUrl(b.wake)),row("Dress Code",b.dress),b.guests&&row("Expected No. Guests",b.guests),row("Hearse",b.hearse),row("Mortuary Pick Up",b.pickup)].filter(Boolean).join(""))}
+${times?tbl("Key Times",times):""}${roles?tbl("Key Roles",roles):""}${bring?tbl("To Bring",bring):""}
+${b.comments?tbl("General Comments",`<tr><td colspan="2" style="border:1px solid #999;padding:6px 8px;white-space:pre-wrap">${e(b.comments)}</td></tr>`):""}
+${b.link?`<p style="margin:16px 0"><a href="${b.link}" style="background:#111827;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold">✓ Read &amp; confirm here</a></p><p>Please tap the button above to confirm you've read the brief and you're on the job. <b>No need to reply.</b></p>`:`<p>Please reply to me only to confirm you're all ok.</p>`}<p>Kind regards<br>${e(b.signOff)}${fhName?`<br>${e(fhName)}`:""}</p></div>`;
+}
+function briefText(b,fhName){
+  const L=[`Hi everyone`,``,`Thank you for your assistance on the Funeral for the late ${b.deceased}.`,``,`CEREMONY`,`Date and Day: ${longDate(b.date)}`,`Time of Service: ${b.serviceTime}`,`Ceremony 1 Location: ${b.c1}${b.c1?" ("+mapUrl(b.c1)+")":""}`];
+  if(b.c2)L.push(`Ceremony 2 Location: ${b.c2} (${mapUrl(b.c2)})`);
+  L.push(`${b.disposal||"Burial or Cremation"} Location: ${b.disposalLoc}`);if(b.wake)L.push(`Wake Location: ${b.wake}`);
+  L.push(`Dress Code: ${b.dress}`);if(b.guests)L.push(`Expected No. Guests: ${b.guests}`);L.push(`Hearse: ${b.hearse}`,`Mortuary Pick Up: ${b.pickup}`);
+  const tm=BRIEF_TIMES.filter(([k])=>b.times?.[k]);if(tm.length){L.push(``,`KEY TIMES`);tm.forEach(([k,l])=>L.push(`${b.times[k]}  ${l}`));}
+  const ro=(b.roles||[]).filter(r=>r.role&&(r.name||r.mobile));if(ro.length){L.push(``,`KEY ROLES`);ro.forEach(r=>L.push(`${r.role}: ${[r.name,r.mobile].filter(Boolean).join(" · ")}`));}
+  const br=BRIEF_BRING.filter(([k])=>b.bring?.[k]?.on);if(br.length){L.push(``,`TO BRING`);br.forEach(([k,l])=>L.push(`- ${l}${b.bring[k].detail?" – "+b.bring[k].detail:""}${b.bring[k].who?" ("+b.bring[k].who+")":""}`));}
+  if(b.comments)L.push(``,`GENERAL COMMENTS`,b.comments);
+  if(b.link)L.push(``,`PLEASE CONFIRM: tap this link to confirm you've read the brief and you're on the job (no need to reply):`,b.link);
+  else L.push(``,`Please reply to me only to confirm you're all ok.`);
+  L.push(``,`Kind regards`,b.signOff||"",fhName||"");
+  return L.join("\n");
+}
+// Public page staff open from the brief link: read it, tap your name, confirm (no login)
+export function BriefPage({param}){
+  const [caseId,token]=String(param||"").split(".");
+  const [b,setB]=useState(null),[err,setErr]=useState(""),[me,setMe]=useState(()=>{try{return localStorage.getItem("brief_me_"+caseId)||"";}catch(e){return "";}});
+  const [note,setNote]=useState(""),[busy,setBusy]=useState(false);
+  const load=()=>sb(`app_settings?key=eq.${briefKey(caseId)}&select=value`).then(r=>{const v=r?.length?JSON.parse(r[0].value):null;if(!v||v.token!==token){setErr("This link isn't valid any more. Please ask your funeral director for the latest brief.");return;}setB(v);}).catch(()=>setErr("Couldn't load the brief. Check your connection and try again."));
+  useEffect(()=>{load();},[]);
+  async function respond(id,patch){
+    setBusy(true);
+    try{
+      const r=await sb(`app_settings?key=eq.${briefKey(caseId)}&select=value`);const v=JSON.parse(r[0].value);if(v.token!==token)throw new Error("This brief has changed. Please ask for the new link.");
+      v.responses={...(v.responses||{}),[id]:{...((v.responses||{})[id]||{}),...patch}};
+      await sb(`app_settings?on_conflict=key`,{method:"POST",body:JSON.stringify({key:briefKey(caseId),value:JSON.stringify(v),updated_at:new Date().toISOString()}),prefer:"resolution=merge-duplicates,return=representation"});
+      setB(v);
+    }catch(e){alert(e.message||"Couldn't save. Please try again.");}
+    setBusy(false);
+  }
+  function pick(id){setMe(id);try{localStorage.setItem("brief_me_"+caseId,id);}catch(e){}const rsp=(b.responses||{})[id]||{};if(!rsp.readAt)respond(id,{readAt:new Date().toISOString()});}
+  const wrapC="min-h-screen bg-gray-50 px-4 py-6";
+  if(err)return <div className={wrapC}><div className="max-w-xl mx-auto bg-white rounded-2xl p-6 border-2 border-gray-200"><p className="font-bold text-gray-900">{err}</p></div></div>;
+  if(!b)return <div className={wrapC}><p className="text-center text-gray-400 py-10">Loading the brief…</p></div>;
+  const person=(b.staffList||[]).find(x=>x.id===me),rsp=person?((b.responses||{})[person.id]||{}):{};
+  return(
+    <div className={wrapC}><div className="max-w-2xl mx-auto">
+      <div className="flex items-center gap-3 mb-4"><img src="/email-logo.png" alt="" className="h-8"/><div><div className="text-xs font-black uppercase tracking-widest text-gray-500">Staff Brief</div><div className="font-black text-gray-900">{b.fhName}</div></div></div>
+      <div className="bg-white border-2 border-gray-900 rounded-2xl p-4 mb-4">
+        {!person?<>
+          <p className="font-black text-gray-900 mb-2">Who are you?</p>
+          <div className="grid grid-cols-2 gap-2">{(b.staffList||[]).filter(x=>x.name).map(x=><button key={x.id} onClick={()=>pick(x.id)} className="py-3 rounded-xl border-2 border-gray-300 font-black text-sm hover:border-gray-900">{x.name}</button>)}</div>
+          <p className="text-xs text-gray-500 mt-2">Not listed? Call your funeral director.</p></>
+        :<>
+          <p className="font-black text-gray-900">Hi {person.name}</p>
+          {rsp.declinedAt?<p className="mt-2 text-red-700 font-black">✗ You've told {b.signOff||"the FD"} you can't make it.</p>
+          :rsp.confirmedAt?<p className="mt-2 text-green-700 font-black">✓ Thanks — you've confirmed you've read the brief and you're on the job. No need to reply.</p>
+          :<>
+            <p className="text-sm text-gray-600 mt-1">Read the brief below, then confirm.</p>
+            <input className="w-full border-2 border-gray-200 rounded-xl px-3 py-2 text-sm mt-3" placeholder="Note for the FD (optional)" value={note} onChange={e=>setNote(e.target.value)}/>
+            <div className="grid grid-cols-3 gap-2 mt-3">
+              <button disabled={busy} onClick={()=>respond(person.id,{confirmedAt:new Date().toISOString(),declinedAt:null,note:note.trim()})} className="col-span-2 py-3.5 rounded-xl bg-green-600 text-white font-black text-sm uppercase disabled:opacity-40">✓ I've read it and I'm confirmed</button>
+              <button disabled={busy} onClick={()=>{if(window.confirm("Tell the FD you can't make it?"))respond(person.id,{declinedAt:new Date().toISOString(),confirmedAt:null,note:note.trim()});}} className="py-3.5 rounded-xl border-2 border-red-500 text-red-600 font-black text-xs uppercase disabled:opacity-40">✗ Can't make it</button>
+            </div></>}
+          {(rsp.confirmedAt||rsp.declinedAt)&&<button onClick={()=>respond(person.id,{confirmedAt:null,declinedAt:null})} className="mt-2 text-xs underline text-gray-500">Change my answer</button>}
+          <button onClick={()=>{setMe("");try{localStorage.removeItem("brief_me_"+caseId);}catch(e){}}} className="mt-2 ml-3 text-xs underline text-gray-500">Not {person.name}?</button>
+        </>}
+      </div>
+      <div className="bg-white border-2 border-gray-200 rounded-2xl p-4" dangerouslySetInnerHTML={{__html:briefHtml({...b,link:""},b.fhName).replace(/<p>Please reply to me only[^<]*<\/p>/,"")}}/>
+    </div></div>);
+}
+
+function StaffBriefView({user,cases,onBack}){
+  const isFD=user?.role==="fd";
+  const [fh,setFh]=useState(isFD?user.funeralHomeId:BRIEF_FHS[0]);
+  const [sel,setSel]=useState(null),[b,setB]=useState(null),[saved,setSaved]=useState(""),[busy,setBusy]=useState(false),[have,setHave]=useState({});
+  const fhName=(FUNERAL_HOMES.find(f=>f.id===fh)||{}).name||"";
+  const list=cases.filter(c=>c.funeralHomeId===fh&&c.status!=="deleted"&&c.status!=="part"&&(!c.checkedOut||(Date.now()-new Date(c.checkout?.checkedOutAt||0))<14*864e5))
+    .sort((x,y)=>(x.lastName||"").localeCompare(y.lastName||""));
+  useEffect(()=>{if(!list.length)return;sb(`app_settings?select=key,updated_at&key=in.(${list.map(c=>briefKey(c.id)).join(",")})`).then(r=>setHave(Object.fromEntries((r||[]).map(x=>[x.key,x.updated_at])))).catch(()=>{});},[fh,cases.length]);
+  async function open(c){
+    setBusy(true);setSel(c);
+    try{
+      const r=await sb(`app_settings?key=eq.${briefKey(c.id)}&select=value`);
+      if(r?.length){setB(JSON.parse(r[0].value));setSaved("Saved brief loaded");}
+      else{const n=await sb(`second_notes?select=answers&case_id=eq.${c.id}&order=submitted_at.desc&limit=1`);setB(briefFromNote(c,n?.[0]?.answers,user));setSaved(n?.[0]?"Filled in from the 2nd Note — check and complete":"No 2nd Note yet — fill it in");}
+    }catch(e){setB(briefFromNote(c,{},user));setSaved("");}
+    setBusy(false);
+  }
+  async function refill(){if(!window.confirm("Refill from the latest 2nd Note? Anything you typed here will be replaced."))return;const n=await sb(`second_notes?select=answers&case_id=eq.${sel.id}&order=submitted_at.desc&limit=1`);setB(briefFromNote(sel,n?.[0]?.answers,user));setSaved("Refilled from the 2nd Note");}
+  // Staff confirmations are written by staff from their link, so always keep the latest ones when saving
+  async function latestResponses(){try{const r=await sb(`app_settings?key=eq.${briefKey(sel.id)}&select=value`);return r?.length?(JSON.parse(r[0].value).responses||{}):{};}catch(e){return b.responses||{};}}
+  async function refreshResponses(){const resp=await latestResponses();setB(x=>({...x,responses:resp}));setSaved("✓ Updated "+new Date().toLocaleTimeString("en-AU",{hour:"numeric",minute:"2-digit"}));}
+  async function save(quiet){
+    const resp=await latestResponses();
+    const token=b.token||Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,6);
+    const nb={...b,responses:{...(b.responses||{}),...resp},token,fhName,caseRef:sel.caseRef,link:(b.staffList||[]).length?`${location.origin}/?brief=${sel.id}.${token}`:""};
+    setB(nb);
+    await sb(`app_settings?on_conflict=key`,{method:"POST",body:JSON.stringify({key:briefKey(sel.id),value:JSON.stringify(nb),updated_at:new Date().toISOString()}),prefer:"resolution=merge-duplicates,return=representation"});
+    setSaved("✓ Saved "+new Date().toLocaleTimeString("en-AU",{hour:"numeric",minute:"2-digit"}));setHave(h=>({...h,[briefKey(sel.id)]:new Date().toISOString()}));
+    if(!quiet)logActivity(user,"📣 STAFF BRIEF SAVED",b.deceased,sel.caseRef,sel.id);
+    return nb;
+  }
+  const set=(k,v)=>setB(x=>({...x,[k]:v}));
+  const bRef=useRef(null);bRef.current=b;
+  const subj=()=>`Staff Brief – ${b.deceased} – ${longDate(b.date)}`;
+  async function copyEmail(){
+    const nb=await save(true);
+    try{await navigator.clipboard.write([new ClipboardItem({"text/html":new Blob([briefHtml(nb,fhName)],{type:"text/html"}),"text/plain":new Blob([briefText(nb,fhName)],{type:"text/plain"})})]);alert("✓ Copied. Paste it into your email (Ctrl/Cmd + V) — the tables and the confirm button come with it.");}
+    catch(e){navigator.clipboard?.writeText(briefText(nb,fhName));alert("✓ Copied as text. Paste it into your email.");}
+  }
+  const toList=nb=>[...new Set([...String(nb.to||"").split(/[,;\s]+/),...(nb.staffList||[]).map(x=>x.contact).filter(v=>/@/.test(v||""))].map(x=>x.trim()).filter(Boolean))].join(",");
+  async function mail(){const nb=await save(true);location.href=`mailto:?bcc=${encodeURIComponent(toList(nb))}&subject=${encodeURIComponent(subj())}&body=${encodeURIComponent(briefText(nb,fhName))}`;}
+  async function sms(){const nb=await save(true);const nums=(nb.staffList||[]).map(x=>String(x.contact||"").replace(/[^\d+]/g,"")).filter(v=>v.length>=8);
+    location.href=`sms:${nums.join(",")}${/iPhone|iPad|Mac/.test(navigator.userAgent)?"&":"?"}body=${encodeURIComponent(`Staff brief: the late ${nb.deceased}, ${longDate(nb.date)}. Please read and confirm here: ${nb.link}`)}`;}
+  async function copyLink(){const nb=await save(true);navigator.clipboard?.writeText(nb.link).then(()=>alert("✓ Link copied. Send it to your staff in any way you like."),()=>window.prompt("Copy this link:",nb.link));}
+  async function word(){const b=await save(true);const html=`<html><head><meta charset="utf-8"><title>${subj()}</title></head><body>${briefHtml(b,fhName)}</body></html>`;const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿",html],{type:"application/msword"}));a.download=`Staff Brief - ${b.deceased}.doc`;a.click();}
+  async function print(){const b=await save(true);const w=window.open("","_blank");if(!w)return alert("Allow pop-ups to print.");w.document.write(`<html><head><meta charset="utf-8"><title>${subj()}</title><style>@page{margin:14mm}</style></head><body>${briefHtml(b,fhName)}<script>onload=()=>setTimeout(()=>print(),300)<\/script></body></html>`);w.document.close();}
+  const inp="w-full border-2 border-gray-200 rounded-xl px-3 py-2 text-sm focus:border-gray-900 outline-none";
+  const lbl="text-[11px] font-black uppercase text-gray-500 mb-1";
+  const card="bg-white border-2 border-gray-200 rounded-2xl p-4 mb-4";
+  const H=(t)=><p className="text-xs font-black uppercase tracking-widest text-gray-900 mb-3">{t}</p>;
+  const F=(l,k,ph,type)=><div><div className={lbl}>{l}</div><input type={type||"text"} className={inp} value={b[k]||""} placeholder={ph||""} onChange={e=>set(k,e.target.value)}/></div>;
+
+  if(sel&&b) return(
+    <div className="max-w-3xl mx-auto px-4 py-4">
+      <button onClick={()=>{setSel(null);setB(null);}} className="text-xs font-black text-gray-400 uppercase mb-3">← Back</button>
+      <h2 className="text-2xl font-black text-gray-900">📣 Staff Brief</h2>
+      <p className="text-sm text-gray-600 mb-1"><b>{(sel.lastName||"").toUpperCase()}, {sel.firstName}</b> · {sel.caseRef} · {fhName}</p>
+      <p className="text-xs text-gray-500 mb-4">{saved} · <button onClick={refill} className="underline">Refill from 2nd Note</button></p>
+      <div className={card}>{H("Ceremony")}
+        <div className="grid sm:grid-cols-2 gap-3">
+          {F("Deceased (the late …)","deceased",undefined,undefined)}
+          <div><div className={lbl}>Date</div><input type="date" className={inp} value={b.date||""} onChange={e=>set("date",e.target.value)}/><div className="text-[11px] text-gray-500 mt-1">{longDate(b.date)}</div></div>
+          {F("Time of service","serviceTime",undefined,"time")}
+          {F("Expected no. guests","guests",undefined,undefined)}
+          {F("Ceremony 1 location","c1",undefined,undefined)}
+          {F("Ceremony 2 location (optional)","c2",undefined,undefined)}
+          {F((b.disposal||"Burial or cremation")+" location","disposalLoc",undefined,undefined)}
+          {F("Wake location","wake",undefined,undefined)}
+          {F("Dress code","dress","Blk/Blk, Cream/Blk, Blue/Blue, Blue/Pink · Tie Y/N",undefined)}
+          {F("Hearse","hearse","Mercy, Betty, Harry",undefined)}
+          {F("Mortuary pick up","pickup",undefined,undefined)}
+        </div>
+        <p className="text-[11px] text-gray-500 mt-2">Google Map links are added automatically for each location.</p>
+      </div>
+      <div className={card}>{H("Key times")}
+        <div className="grid sm:grid-cols-2 gap-x-4 gap-y-2">{BRIEF_TIMES.map(([k,l])=><label key={k} className="flex items-center gap-2"><input type="time" className={inp+" w-32 py-1.5"} value={b.times?.[k]||""} onChange={e=>set("times",{...(b.times||{}),[k]:e.target.value})}/><span className="text-sm">{l}</span></label>)}</div>
+      </div>
+      <div className={card}>{H("Key roles")}
+        <div className="space-y-2">{(b.roles||[]).map((r,i)=>{const other=!BRIEF_ROLES.includes(r.role)||r.role==="Other";return(
+          <div key={i} className="grid grid-cols-12 gap-2 items-center">
+            <div className="col-span-12 sm:col-span-4">{other&&r.role!=="Other"
+              ?<input className={inp} value={r.role} onChange={e=>set("roles",b.roles.map((x,j)=>j===i?{...x,role:e.target.value}:x))}/>
+              :<select className={inp} value={r.role} onChange={e=>set("roles",b.roles.map((x,j)=>j===i?{...x,role:e.target.value==="Other"?"Other role":e.target.value}:x))}>{BRIEF_ROLES.map(o=><option key={o}>{o}</option>)}</select>}</div>
+            <input className={inp+" col-span-7 sm:col-span-4"} placeholder="Name(s) / details" value={r.name} onChange={e=>set("roles",b.roles.map((x,j)=>j===i?{...x,name:e.target.value}:x))}/>
+            <input className={inp+" col-span-4 sm:col-span-3"} placeholder="Mobile" value={r.mobile} onChange={e=>set("roles",b.roles.map((x,j)=>j===i?{...x,mobile:e.target.value}:x))}/>
+            <button type="button" onClick={()=>set("roles",b.roles.filter((x,j)=>j!==i))} className="col-span-1 text-gray-400 font-black">✕</button>
+          </div>);})}</div>
+        <select className={inp+" mt-3"} value="" onChange={e=>{if(e.target.value)set("roles",[...(b.roles||[]),{role:e.target.value==="Other"?"Other role":e.target.value,name:"",mobile:""}]);}}>
+          <option value="">+ Add a role…</option>{BRIEF_ROLES.map(o=><option key={o}>{o}</option>)}</select>
+        <p className="text-[11px] text-gray-500 mt-1">Roles with no name are left off the brief.</p>
+      </div>
+      <div className={card}>{H("To bring")}
+        <div className="space-y-2">{BRIEF_BRING.map(([k,l])=>{const v=b.bring?.[k]||{};const up=o=>set("bring",{...(b.bring||{}),[k]:{...v,...o}});return(
+          <div key={k} className="grid grid-cols-12 gap-2 items-center">
+            <button type="button" onClick={()=>up({on:!v.on})} className={"col-span-1 w-8 h-8 rounded-lg border-2 font-black "+(v.on?"bg-green-600 border-green-600 text-white":"border-gray-300 text-transparent")}>✓</button>
+            <span className="col-span-11 sm:col-span-3 text-sm font-bold">{l}</span>
+            <input className={inp+" col-span-7 sm:col-span-5 py-1.5"} placeholder="Details" value={v.detail||""} onChange={e=>up({detail:e.target.value,on:true})}/>
+            <input className={inp+" col-span-5 sm:col-span-3 py-1.5"} placeholder="Who brings it" value={v.who||""} onChange={e=>up({who:e.target.value,on:true})}/>
+          </div>);})}</div>
+      </div>
+      <div className={card}>{H("General comments")}<textarea className={inp+" min-h-[90px]"} value={b.comments||""} onChange={e=>set("comments",e.target.value)}/></div>
+      <div className={card}>{H("Staff required — they confirm from a link, no replies needed")}
+        <div className="space-y-2">{(b.staffList||[]).map((x,i)=>{const rsp=(b.responses||{})[x.id]||{};const st=rsp.declinedAt?["✗ Can't make it","bg-red-100 text-red-800"]:rsp.confirmedAt?["✓ Read & confirmed","bg-green-100 text-green-800"]:rsp.readAt?["👀 Opened, not confirmed","bg-amber-100 text-amber-800"]:["Not opened yet","bg-gray-100 text-gray-500"];return(
+          <div key={x.id} className="grid grid-cols-12 gap-2 items-center">
+            <input className={inp+" col-span-6 sm:col-span-3"} placeholder="Name" value={x.name} onChange={e=>set("staffList",b.staffList.map((y,j)=>j===i?{...y,name:e.target.value}:y))}/>
+            <input className={inp+" col-span-6 sm:col-span-3"} placeholder="Mobile or email" value={x.contact||""} onChange={e=>set("staffList",b.staffList.map((y,j)=>j===i?{...y,contact:e.target.value}:y))}/>
+            <span className={"col-span-10 sm:col-span-5 text-xs font-black px-2 py-1.5 rounded-lg "+st[1]}>{st[0]}{(rsp.confirmedAt||rsp.declinedAt)?" · "+new Date(rsp.confirmedAt||rsp.declinedAt).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}):""}{rsp.note?` · "${rsp.note}"`:""}</span>
+            <button type="button" onClick={()=>set("staffList",b.staffList.filter((y,j)=>j!==i))} className="col-span-2 sm:col-span-1 text-gray-400 font-black">✕</button>
+          </div>);})}</div>
+        <button type="button" onClick={()=>set("staffList",[...(b.staffList||[]),{id:Math.random().toString(36).slice(2,9),name:"",contact:""}])} className="mt-3 px-4 py-2 rounded-xl border-2 border-gray-900 text-xs font-black uppercase">+ Add staff member</button>
+        {(b.staffList||[]).length>0&&<div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="text-sm font-bold">{Object.values(b.responses||{}).filter(x=>x.confirmedAt&&!x.declinedAt).length} of {b.staffList.length} confirmed</span>
+          <button onClick={refreshResponses} className="px-3 py-1.5 rounded-lg border-2 border-gray-300 text-xs font-black uppercase">↻ Refresh</button>
+          <button onClick={copyLink} className="px-3 py-1.5 rounded-lg border-2 border-gray-300 text-xs font-black uppercase">🔗 Copy confirm link</button>
+          <button onClick={sms} className="px-3 py-1.5 rounded-lg border-2 border-gray-300 text-xs font-black uppercase">💬 Text the link</button></div>}
+        <p className="text-[11px] text-gray-500 mt-2">Everyone gets the same link. They open the brief, tap their name and press <b>✓ I've read it and I'm confirmed</b> (or <b>Can't make it</b>). You see it here.</p>
+      </div>
+      <div className={card}>{H("Send")}
+        <div className="grid sm:grid-cols-2 gap-3">{F("Other emails (optional — staff emails above are added)","to","name@…, name@…",undefined)}{F("Kind regards (your name)","signOff",undefined,undefined)}</div>
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mt-4">
+          <button onClick={()=>save()} className="py-3 rounded-xl bg-gray-900 text-white text-xs font-black uppercase">💾 Save</button>
+          <button onClick={copyEmail} className="py-3 rounded-xl border-2 border-gray-900 text-xs font-black uppercase">📋 Copy for email</button>
+          <button onClick={mail} className="py-3 rounded-xl border-2 border-gray-900 text-xs font-black uppercase">✉ Email</button>
+          <button onClick={word} className="py-3 rounded-xl border-2 border-gray-900 text-xs font-black uppercase">⬇ Word</button>
+          <button onClick={print} className="py-3 rounded-xl border-2 border-gray-900 text-xs font-black uppercase">🖨 Print / PDF</button>
+        </div>
+        <p className="text-[11px] text-gray-500 mt-2"><b>Copy for email</b> keeps the tables: paste into Outlook or Gmail. <b>✉ Email</b> opens your email app with a plain-text brief.</p>
+      </div>
+      <p className="text-xs font-black uppercase text-gray-500 mb-2">Preview</p>
+      <div className="bg-white border-2 border-gray-200 rounded-2xl p-4 mb-6" dangerouslySetInnerHTML={{__html:briefHtml(b,fhName)}}/>
+    </div>);
+
+  return(
+    <div className="max-w-3xl mx-auto px-4 py-4">
+      <button onClick={onBack} className={`${s.btnGhost} w-full mb-4 py-2`}>← BACK TO HOME</button>
+      <h2 className="text-xl font-black text-gray-900 mb-1">📣 Staff Brief</h2>
+      <p className="text-sm text-gray-500 mb-4">Pick the deceased. The brief fills in from the 2nd Note: add the key times, roles and what to bring, then send it to your staff.</p>
+      {!isFD&&<select className={"w-full border-2 border-gray-200 rounded-xl px-3 py-2.5 mb-4"} value={fh} onChange={e=>setFh(e.target.value)}>{BRIEF_FHS.map(id=><option key={id} value={id}>{(FUNERAL_HOMES.find(f=>f.id===id)||{}).name||id}</option>)}</select>}
+      {busy&&<p className="text-gray-400 text-center py-4">Loading…</p>}
+      {list.length===0&&<p className="text-gray-400 text-center py-8">No deceased in care for {fhName}.</p>}
+      <div className="space-y-2">{list.map(c=>(
+        <button key={c.id} onClick={()=>open(c)} className="w-full text-left bg-white border-2 border-gray-200 hover:border-gray-900 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+          <span><span className="font-black">{(c.lastName||"").toUpperCase()}, {c.firstName}</span> <span className="text-xs text-gray-400">{c.caseRef}</span>{c.checkedOut&&<span className="text-xs text-gray-400"> · checked out</span>}</span>
+          <span className={"text-xs font-black px-2 py-1 rounded-full "+(have[briefKey(c.id)]?"bg-green-100 text-green-800":"bg-gray-100 text-gray-500")}>{have[briefKey(c.id)]?"Brief saved":"New"}</span>
+        </button>))}</div>
     </div>);
 }
 
@@ -8305,6 +8554,7 @@ export default function App() {
   if(action==="leuracerts"&&(isAdmin||isMSS)) return wrap(<LeuraCertsView user={user} cases={liveCases} onBack={()=>setAction(null)}/>);
   if(action==="coffins"&&isAdmin) return wrap(<CoffinsView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
   if(action==="nsnalabels"&&(isAdmin||isMSS)) return wrap(<NsnaLabelsView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
+  if(action==="staffbrief"&&(isAdmin||(user?.role==="fd"&&BRIEF_FHS.includes(user?.funeralHomeId)))) return wrap(<StaffBriefView user={user} cases={isAdmin?liveCases:liveCases.filter(c=>c.funeralHomeId===user.funeralHomeId)} onBack={()=>setAction(null)}/>);
   if(action==="requests"&&(isAdmin||isMSS||user?.role==="fd")) return wrap(<RequestsView user={user} onBack={()=>setAction(null)}/>);
   if(action==="valuables"&&(isAdmin||isMSS)) return wrap(<ValuablesView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
   if(action==="valuables"&&user?.role==="fd") return wrap(<ValuablesView readOnly user={user} cases={liveCases.filter(c=>c.funeralHomeId===user.funeralHomeId)} onUpdateCase={()=>{}} onBack={()=>setAction(null)}/>);
