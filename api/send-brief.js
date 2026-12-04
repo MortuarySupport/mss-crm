@@ -41,7 +41,8 @@ export default async function handler(req, res) {
   const link = String(b.link || "");
   const fh = String(b.fhName || "Funeral Services").slice(0, 80);
   const addr = (String(from).match(/<([^>]+)>/) || [, from])[1];
-  const fromFH = `${fh.replace(/[<>"@,;]/g, "")} <${addr}>`;
+  const who = String(b.signOff || "").replace(/[<>"@,;]/g, "").trim().slice(0, 40);
+  const fromFH = `${(who ? who + " – " : "") + fh.replace(/[<>"@,;]/g, "")} <${addr}>`;
 
   const batch = staff.map(x => {
     const mine = link ? `${link}&me=${encodeURIComponent(x.id)}` : "";

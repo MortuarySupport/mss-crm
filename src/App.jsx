@@ -4301,7 +4301,9 @@ function RequestsView({user,onBack}){
 }
 
 // ─── STAFF BRIEF — the FD's briefing for staff on the day, built from the 2nd Note + case ──────
-const BRIEF_FHS=["FH13","FH18","FH09","FH11","FH06"]; // Sydney Funerals Co, Gold Coast, Highland, Over The Rainbow, Funerals By Design
+const BRIEF_FHS=["FH13","FH18","FH09","FH11"];
+// Brand name + reply-to email used on Staff Brief emails (sent as the funeral home, not MSS)
+const BRIEF_BRAND={FH13:["Sydney Funerals Co.","info@sydneyfunerals.com"],FH18:["Gold Coast Funerals Co.","info@goldcoastfuneraldirector.com.au"],FH09:["The Highland Funerals Co.","info@highlandfunerals.com.au"],FH11:["Over The Rainbow Funerals Co.","info@overtherainbowfunerals.com.au"]}; // Sydney Funerals Co, Gold Coast, Highland, Over The Rainbow, Funerals By Design
 const BRIEF_ROLES=["Funeral Director","Assistant Funeral Director","Conductor","Celebrant","Clergy","MC","Flowers","Welcome Table","Usher / Greeter","Livestream","AV","Photographer","Videographer","Musician","Organist","Singer","Bagpiper","Pallbearer (Staff)","Pallbearers (Family)","Hearse Driver","Mourning Car Driver","Caterer","Order of Service","Car Park / Traffic","Security","Dove / Butterfly Release","Admin Support","Other"];
 const BRIEF_TIMES=[["hearsePickup","Hearse pick up deceased"],["fdArrive","FD and Hearse arrive"],["staffArrive","Staff arrive"],["c1Begin","Ceremony 1 begins"],["c1End","Ceremony 1 concludes"],["c2Begin","Ceremony 2 begins"],["c2End","Ceremony 2 concludes"],["disposalAt","Burial / Cremation booked for"],["wakeAt","Wake booked for"]];
 const BRIEF_BRING=[["paperwork","Paperwork","MCCD, Crem Risk, A-Form, Dr Ref"],["flowers","Flowers",""],["oos","Order of Service",""],["tissues","Tissues",""],["water","Water","40 units FOC"],["table","Table","Small / Large"],["cloths","Table Cloths","White / Black"],["easel","Easel","Small / Large"],["mics","Mics and Stands",""],["speakers","Speakers","1, 2, 3, 4"],["lectern","Lectern","Small / Large"],["projector","Data Projector",""],["screen","Screen",""],["plinths","Plinths",""],["baskets","Baskets","Small / Large"]];
@@ -4376,7 +4378,7 @@ export function BriefPage({param}){
   const person=(b.staffList||[]).find(x=>x.id===me),rsp=person?((b.responses||{})[person.id]||{}):{};
   return(
     <div className={wrapC}><div className="max-w-2xl mx-auto">
-      <div className="flex items-center gap-3 mb-4"><img src="/email-logo.png" alt="" className="h-8"/><div><div className="text-xs font-black uppercase tracking-widest text-gray-500">Staff Brief</div><div className="font-black text-gray-900">{b.fhName}</div></div></div>
+      <div className="mb-4 pb-3 border-b-4 border-gray-900"><div className="text-2xl uppercase tracking-[0.15em] text-gray-900" style={{fontFamily:"Georgia,'Times New Roman',serif"}}>{(Object.values(BRIEF_BRAND).find(x=>b.fhName&&x[0].split(" ")[0]===String(b.fhName).split(" ")[0])||[b.fhName])[0]}</div><div className="text-[10px] font-bold uppercase tracking-[0.35em] text-gray-500 mt-1">Staff Brief</div></div>
       <div className="bg-white border-2 border-gray-900 rounded-2xl p-4 mb-4">
         {!person?<>
           <p className="font-black text-gray-900 mb-2">Who are you?</p>
@@ -4405,7 +4407,11 @@ function StaffBriefView({user,cases,onBack}){
   const isFD=user?.role==="fd";
   const [fh,setFh]=useState(isFD?user.funeralHomeId:BRIEF_FHS[0]);
   const [sel,setSel]=useState(null),[b,setB]=useState(null),[saved,setSaved]=useState(""),[busy,setBusy]=useState(false),[have,setHave]=useState({});
-  const fhName=(FUNERAL_HOMES.find(f=>f.id===fh)||{}).name||"";
+  const fhName=(BRIEF_BRAND[fh]||[])[0]||(FUNERAL_HOMES.find(f=>f.id===fh)||{}).name||"";
+  // Reply-to: the FD's own brand email if there is one (peter@ for Peter Hoy), otherwise the brand's info@
+  const brandEmails=[...new Set([(BRIEF_BRAND[fh]||[])[1],...getFHContacts(fh)].filter(Boolean).map(e=>e.trim().toLowerCase()))];
+  const autoReply=sign=>{const f=String(sign||"").trim().split(/\s+/)[0].toLowerCase();return (f&&brandEmails.find(e=>e.split("@")[0]===f))||brandEmails[0]||"";};
+  const replyOf=x=>x?.replyPick||autoReply(x?.signOff);
   const list=cases.filter(c=>c.funeralHomeId===fh&&c.status!=="deleted"&&c.status!=="part"&&(!c.checkedOut||(Date.now()-new Date(c.checkout?.checkedOutAt||0))<14*864e5))
     .sort((x,y)=>(x.lastName||"").localeCompare(y.lastName||""));
   useEffect(()=>{if(!list.length)return;sb(`app_settings?select=key,updated_at&key=in.(${list.map(c=>briefKey(c.id)).join(",")})`).then(r=>setHave(Object.fromEntries((r||[]).map(x=>[x.key,x.updated_at])))).catch(()=>{});},[fh,cases.length]);
@@ -4443,7 +4449,7 @@ function StaffBriefView({user,cases,onBack}){
   async function save(quiet){
     const resp=await latestResponses();
     const token=b.token||Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,6);
-    const nb={...b,responses:{...(b.responses||{}),...resp},token,fhName,caseRef:sel.caseRef,replyTo:b.replyTo||(getFHContacts(fh)||[])[0]||"",link:(b.staffList||[]).length?`${location.origin}/?brief=${sel.id}.${token}`:""};
+    const nb={...b,responses:{...(b.responses||{}),...resp},token,fhName,caseRef:sel.caseRef,replyTo:replyOf(b),link:(b.staffList||[]).length?`${location.origin}/?brief=${sel.id}.${token}`:""};
     setB(nb);learnTeam(nb.staffList);
     await sb(`app_settings?on_conflict=key`,{method:"POST",body:JSON.stringify({key:briefKey(sel.id),value:JSON.stringify(nb),updated_at:new Date().toISOString()}),prefer:"resolution=merge-duplicates,return=representation"});
     setSaved("✓ Saved "+new Date().toLocaleTimeString("en-AU",{hour:"numeric",minute:"2-digit"}));setHave(h=>({...h,[briefKey(sel.id)]:new Date().toISOString()}));
@@ -4566,7 +4572,11 @@ function StaffBriefView({user,cases,onBack}){
       <div className={card}>{H("Send")}
         <div className="grid sm:grid-cols-2 gap-3">{F("Other emails (optional — staff emails above are added)","to","name@…, name@…",undefined)}{F("Kind regards (your name)","signOff",undefined,undefined)}</div>
         <button onClick={()=>sendSystem()} disabled={busy||!(b.staffList||[]).some(x=>/@/.test(x.contact||""))} className="w-full mt-4 py-3.5 rounded-xl bg-green-700 text-white text-sm font-black uppercase disabled:opacity-40">📧 Email the brief to staff (from Lumière)</button>
-        <p className="text-[11px] text-gray-500 mt-1">Sent from Lumière in the branded layout, each person with their own confirm button. Replies go to {b.replyTo||(getFHContacts(fh)||[])[0]||"your funeral home"}.</p>
+        <p className="text-[11px] text-gray-500 mt-1">Sent from Lumière in the branded layout, each person with their own confirm button. Sent as <b>{b.signOff?b.signOff+" – ":""}{fhName}</b></p>
+        <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-[11px] font-black uppercase text-gray-500">Replies go to</span>
+          {[...new Set([...brandEmails,replyOf(b)].filter(Boolean))].map(e=><button key={e} type="button" onClick={()=>set("replyPick",e)} className={"px-3 py-1.5 rounded-lg border-2 text-xs font-bold "+(replyOf(b)===e?"bg-gray-900 border-gray-900 text-white":"border-gray-300 text-gray-700")}>{e}</button>)}
+          <button type="button" onClick={()=>{const v=window.prompt("Reply-to email",replyOf(b));if(v&&/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v.trim()))set("replyPick",v.trim().toLowerCase());}} className="px-3 py-1.5 rounded-lg border-2 border-dashed border-gray-300 text-xs font-bold text-gray-500">Other…</button>
+        </div>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mt-4">
           <button onClick={()=>save()} className="py-3 rounded-xl bg-gray-900 text-white text-xs font-black uppercase">💾 Save</button>
           <button onClick={copyEmail} className="py-3 rounded-xl border-2 border-gray-900 text-xs font-black uppercase">📋 Copy for email</button>
