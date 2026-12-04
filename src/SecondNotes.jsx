@@ -25,6 +25,8 @@ function resolveForms(raw) {
 }
 const FORMS = resolveForms(RAW_FORMS);
 import TimeButtons from "./TimeButtons.jsx";
+import { arrangementToNote } from "./arrangement.js";
+const ARR_FHS = ["FH13", "FH11", "FH09", "FH18", "FH06"];
 import { NamePlateEditor, defaultPlate, plateNameProblem, plateImagePng, plateHasWording } from "./namePlate.jsx";
 
 // ─── 2ND NOTES ────────────────────────────────────────────────────────────────
@@ -510,6 +512,21 @@ export default function SecondNotes({ user, cases, onUpdateCase, onBack, api }) 
   const [notes, setNotes] = useState([]);
   const [loadErr, setLoadErr] = useState("");
   const [caseId, setCaseId] = useState("");
+  // Arrangement PDFs uploaded before the deceased came into care (📄 Arrangements)
+  const [arrs, setArrs] = useState([]), [arrMsg, setArrMsg] = useState("");
+  useEffect(() => {
+    if (!ARR_FHS.includes(fhId)) { setArrs([]); return; }
+    sb(`app_settings?key=eq.prearrivals_${fhId}&select=value`).then(r => { try { setArrs(JSON.parse(r?.[0]?.value || "[]") || []); } catch (e) { setArrs([]); } }).catch(() => {});
+  }, [fhId]);
+  const nmA = s => String(s || "").trim().toLowerCase();
+  const arrFor = c => arrs.find(x => x.caseId === c.id) || arrs.find(x => nmA(x.data?.lastName) === nmA(c.lastName) && ((x.data?.dob && x.data.dob === c.dob) || (x.data?.dod && x.data.dod === c.dod)));
+  function fillFromArr(rec, withPerson) {
+    const d = rec.data || {}, add = arrangementToNote(d);
+    if (withPerson) Object.assign(add, { firstName: d.firstName, lastName: d.lastName, dob: d.dob, dod: d.dod });
+    const got = [];
+    setAnswers(a => { const n = { ...a }; Object.entries(add).forEach(([k, v]) => { if (!isEmpty(v) && isEmpty(n[k])) { n[k] = v; got.push(k); } }); return n; });
+    setTimeout(() => setArrMsg(got.length ? `Filled in from the arrangement for ${d.firstName || ""} ${d.lastName || ""}: ${[...new Set(got.map(k => k === "_drAddr" ? "Dr Ref address" : (form ? allFields(form).find(f => f.id === k)?.label : "") || k))].join(", ")}. Please check before sending.` : ""), 0);
+  }
   const [answers, setAnswers] = useState({});
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
@@ -639,7 +656,7 @@ export default function SecondNotes({ user, cases, onUpdateCase, onBack, api }) 
     const arr = allFields(form).find(f => f.id === "arrangedBy");
     const first = (user?.name || "").split(" ")[0].toLowerCase();
     const pre = arr?.type === "choice" ? (arr.options.find(o => o.v.toLowerCase() === first)?.v || "") : (user?.name || "");
-    setAnswers({ arrangedBy: pre }); setCaseId(""); setErrors({}); setDone(null); setEditing(null); setView("form");
+    setAnswers({ arrangedBy: pre }); setCaseId(""); setArrMsg(""); setErrors({}); setDone(null); setEditing(null); setView("form");
   }
   function startEdit(note) {
     setDrFiles({});
@@ -660,6 +677,7 @@ export default function SecondNotes({ user, cases, onUpdateCase, onBack, api }) 
       const age = calcAge(c.dob, c.dod);
       setAnswers(a => ({ ...a, firstName: c.firstName || "", lastName: c.lastName || "", dod: c.dod || "", dob: c.dob || "", age, ...(!String(a._drAddr || "").trim() && c.prep?.lastAddress ? { _drAddr: c.prep.lastAddress } : {}), ...(hasBO(c) ? { drRef: "No", _drreq: false } : {}) }));
       // A Dr Ref requested on its own (📄 Dr Ref button) shows here and joins this 2nd Note when it's submitted
+      if (!editing) { const ar = arrFor(c); if (ar) fillFromArr(ar); }
       if (!editing) sb(`second_notes?select=answers&case_id=eq.${id}&answers->>_drOnly=eq.true&limit=1`).then(r => { const d = r?.[0]?.answers?._drref; if (d?.token) setAnswers(a => ({ ...a, _drref: d, _drreq: false })); }).catch(() => {});
     }
   }
@@ -1008,6 +1026,11 @@ export default function SecondNotes({ user, cases, onUpdateCase, onBack, api }) 
           {editing?.case_id && !fhCases.some(c => c.id === editing.case_id) && <option value={editing.case_id}>{editing.deceased_name} — {editing.case_ref}</option>}
           <option value="none">Not in our care yet</option>
         </select>
+        {caseId === "none" && !editing && arrs.some(x => x.status !== "arrived") && <div className="mt-3">
+          <div className="text-[11px] font-black uppercase text-gray-500 mb-1.5">📄 Fill in from an arrangement</div>
+          <div className="flex flex-wrap gap-2">{arrs.filter(x => x.status !== "arrived").map(x => <button key={x.id} type="button" onClick={() => fillFromArr(x, true)} className="px-3 py-2 rounded-xl border-2 border-blue-700 text-blue-900 text-sm font-black">{String(x.data?.lastName || "").toUpperCase()}, {x.data?.firstName}</button>)}</div>
+        </div>}
+        {arrMsg && <p className="mt-3 text-xs font-bold text-blue-900 bg-blue-50 border-2 border-blue-200 rounded-xl px-3 py-2">📄 {arrMsg}</p>}
       </div>
       {form.sections.filter(sec => !cremHide(sec) && (!answers._nsna || nsnaShowAll || nsnaKeep(sec))).map(sec => { const na = !!(sec.na && answers["_na_" + sec.id]); return (
         <div key={sec.title} className={card}>

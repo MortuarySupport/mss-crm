@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import DocumentScanner from "./DocumentScanner.jsx";
 import SecondNotes, { DrRefOnly, noteCheckLines } from "./SecondNotes.jsx";
+import { pdfRows, parseArrangement, mergeArrangement, placeType as arrPlaceType } from "./arrangement.js";
 import { NamePlateModal, NamePlatePreview, plateName, npAge, npDate, FINISHES, PLATES } from "./namePlate.jsx";
 import BackupPanel from "./BackupPanel.jsx";
 // Pacemaker PDF template (base64 encoded)
@@ -1582,6 +1583,7 @@ function HomeScreen({user,cases,onAction,lockOpen,onToggleLock,onUpdateCase}) {
     {label:"💍 VALUABLES",action:"valuables",show:isFD},
     {label:"💡 REQUESTS",action:"requests",show:isFD},
     {label:"📣 STAFF BRIEF",action:"staffbrief",show:isFD&&BRIEF_FHS.includes(user?.funeralHomeId)},
+    {label:"📄 ARRANGEMENTS",action:"arrangements",show:isFD&&ARR_FHS.includes(user?.funeralHomeId)},
     {label:"📈 REPORTS",action:"reports",show:isMSS},
     {label:"✔️ APPROVALS",action:"approvals",show:isMSS},
   ].filter(b=>b.show);
@@ -1633,6 +1635,7 @@ function HomeScreen({user,cases,onAction,lockOpen,onToggleLock,onUpdateCase}) {
         <button onClick={()=>onAction("valuables")} className={s.btnLgL}>💍 VALUABLES</button>
         <button onClick={()=>onAction("requests")} className={s.btnLgL}>💡 REQUESTS</button>
         <button onClick={()=>onAction("staffbrief")} className={s.btnLgL}>📣 STAFF BRIEF</button>
+        <button onClick={()=>onAction("arrangements")} className={s.btnLgL}>📄 ARRANGEMENTS</button>
         <button onClick={()=>onAction("vehiclelog")} className={s.btnLgL}>🚗 VEHICLE LOG</button>
         <button onClick={()=>onAction("nameplates")} className={s.btnLgL}>🪧 NAME PLATES</button>
         <button onClick={()=>onAction("prices")} className={s.btnLgL}>💲 PRICE LIST</button>
@@ -1904,6 +1907,20 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
   const [noDeathDoc,setNoDeathDoc]=useState(false);
   const [scanPick,setScanPick]=useState("");
   const [ciManual,setCiManual]=useState(false);
+  // Arrangements uploaded before the deceased came into care (📄 Arrangements)
+  const [arrList,setArrList]=useState([]),[arrPick,setArrPick]=useState(null);
+  const arrFh=user?.role==="fd"?user.funeralHomeId:selFH;
+  useEffect(()=>{if(ARR_FHS.includes(arrFh))loadArrangements(arrFh).then(l=>setArrList(l.filter(x=>x.status!=="arrived")));else setArrList([]);},[arrFh]);
+  function pickArrangement(x){
+    const d=x.data||{};
+    setForm(p=>{const u={};["firstName","lastName","dob","dod","sex"].forEach(k=>{if(d[k]&&!String(p[k]||"").trim())u[k]=d[k];});
+      if(u.dob&&u.dob>today())delete u.dob;if(u.dod&&u.dod>today())delete u.dod;
+      if(!p.transferFrom&&d.placeOfDeath){const ty=arrPlaceType(d.placeOfDeath);u.transferFrom=TRANSFER_FROM_OPTIONS.includes(ty)?ty:"Other";u.transferFromSub=ty==="Home"?"":d.placeOfDeath;}
+      if(d.address&&!p.lastAddress){u.lastAddress=d.address;u.lastAddressFrom="Arrangement";}
+      setErrors(e=>{const n={...e};Object.keys(u).forEach(k=>delete n[k]);return n;});
+      return {...p,...u};});
+    setArrPick(x);
+  }
   useEffect(()=>{if(ocr.status&&ocr.status!=="reading")document.getElementById("ocr-banner")?.scrollIntoView({behavior:"smooth",block:"center"});},[ocr.status]);
   const pwOf=l=>l==="Coroners BO"?"BO":l;
   function relabelDoc(doc,newLabel){
@@ -2134,6 +2151,9 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
           });
         }catch(e){console.warn("Doc upload error:",e);}
       }
+      if(!part&&ARR_FHS.includes(fhId)){const nm=s=>String(s||"").trim().toLowerCase();
+        loadArrangements(fhId).then(l=>{const i=l.findIndex(x=>x.status!=="arrived"&&(x.id===arrPick?.id||(nm(x.data.lastName)===nm(record.lastName)&&((x.data.dob&&x.data.dob===record.dob)||(x.data.dod&&x.data.dod===record.dod)))));
+          if(i>=0){l[i]={...l[i],status:"arrived",caseId:record.id,caseRef:record.caseRef,arrivedAt:nowIso};return saveArrangements(fhId,l);}}).catch(()=>{});}
       setSubmitted(record);
       setTimeout(()=>{window.scrollTo({top:0,behavior:"smooth"});window.parent.scrollTo({top:0,behavior:"smooth"});},100);
       if(completing&&onUpdateCase) onUpdateCase(record.id,record); else onComplete(record);
@@ -2282,6 +2302,13 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
             <span className="text-base font-bold text-gray-900">{isFD?user.name:selFH==="OTHER"?otherFHName:FUNERAL_HOMES.find(f=>f.id===selFH)?.name}</span>
             {canPart&&!completing&&<button type="button" onClick={()=>setPart(v=>!v)} className={`ml-auto px-5 py-3 rounded-xl border-2 text-sm font-black uppercase tracking-wide transition ${part?"bg-amber-500 border-amber-500 text-white":"bg-white border-amber-400 text-amber-800 hover:border-amber-600"}`}>{part?"✓ Part Check In":"📲 Part Check In"}</button>}
             {part&&<p className="w-full text-sm text-amber-900">On the road: scan the paperwork and fill in the details now. The body is <b>not</b> checked in and the FD is <b>not</b> emailed until you finish at the mortuary.</p>}
+          </div>}
+
+          {arrList.length>0&&!completing&&<div className="border-2 border-blue-300 bg-blue-50 rounded-2xl p-4 mb-5">
+            <p className="text-xs font-black uppercase tracking-widest text-blue-900 mb-1">📄 Expected — from {isFD?"your":"the FD's"} arrangements</p>
+            {arrPick?<p className="text-sm text-blue-900 font-bold">✓ Details filled in from the arrangement for {arrPick.data.firstName} {arrPick.data.lastName}. Still scan the MCCD / BO as normal and check they match. <button type="button" onClick={()=>setArrPick(null)} className="underline font-black ml-1">Pick another</button></p>
+            :<><p className="text-sm text-blue-900 mb-3">If this is one of them, tap the name to fill in the details.</p>
+            <div className="flex flex-wrap gap-2">{arrList.map(x=><button key={x.id} type="button" onClick={()=>pickArrangement(x)} className="px-4 py-2.5 rounded-xl border-2 border-blue-700 bg-white text-blue-900 font-black text-sm hover:bg-blue-100">{String(x.data.lastName||"").toUpperCase()}, {x.data.firstName}{x.data.dob?<span className="font-bold text-blue-700/70 text-xs"> · DOB {fmt(x.data.dob)}</span>:null}</button>)}</div></>}
           </div>}
 
           {/* PAPERWORK FIRST */}
@@ -4401,6 +4428,94 @@ export function BriefPage({param}){
       </div>
       <div className="bg-white border-2 border-gray-200 rounded-2xl p-4" dangerouslySetInnerHTML={{__html:briefHtml({...b,link:""},b.fhName).replace(/<p>Please reply to me only[^<]*<\/p>/,"")}}/>
     </div></div>);
+}
+
+// ── 📄 ARRANGEMENTS: upload the arrangement PDF before the deceased comes into care ──
+const ARR_FHS=["FH13","FH11","FH09","FH18","FH06"];
+const arrKey=fh=>"prearrivals_"+fh;
+async function loadArrangements(fh){try{const r=await sb(`app_settings?key=eq.${arrKey(fh)}&select=value`);return r?.length?(JSON.parse(r[0].value)||[]):[];}catch(e){return [];}}
+async function saveArrangements(fh,list){await sb(`app_settings?on_conflict=key`,{method:"POST",body:JSON.stringify({key:arrKey(fh),value:JSON.stringify(list),updated_at:new Date().toISOString()}),prefer:"resolution=merge-duplicates,return=representation"});}
+const ARR_FIELDS=[
+  ["The deceased",[["firstName","First name(s)"],["lastName","Last name"],["sex","Sex"],["dob","Date of birth","date"],["dod","Date of death","date"],["age","Age"],["placeOfDeath","Place of death"],["address","Last address (for Dr Ref)"]]],
+  ["Funeral & disposal",[["disposition","Disposal"],["disposalLocation","Cemetery / crematorium"],["disposalDate","Disposal date","date"],["serviceDate","Service date","date"],["serviceTime","Service time","time"],["serviceLocation","Service venue"],["celebrant","Celebrant"]]],
+  ["Coffin & preparation",[["coffinType","Coffin style"],["coffinColour","Coffin colour"],["coffinSize","Coffin size"]]],
+  ["Family contact",[["nokName","Name"],["nokRel","Relationship"],["nokPhone","Phone"],["nokEmail","Email"],["nokAddress","Address"]]],
+  ["Other details",[["religion","Religion"],["occupation","Occupation"],["maritalStatus","Marital status"],["countryOfBirth","Country of birth"],["parent1","Parent 1"],["parent2","Parent 2"],["mccdIssued","MCCD issued"],["coroner","Coroner case"],["arranger","Arranger"],["caseNumber","Arrangement case no."]]],
+];
+function ArrangementsView({user,onBack}){
+  const isFD=user?.role==="fd";
+  const [fh,setFh]=useState(isFD?user.funeralHomeId:ARR_FHS[0]);
+  const [list,setList]=useState(null),[edit,setEdit]=useState(null),[busy,setBusy]=useState(""),[err,setErr]=useState(""),[tab,setTab]=useState("waiting");
+  const fhName=(BRIEF_BRAND[fh]||[])[0]||(FUNERAL_HOMES.find(f=>f.id===fh)||{}).name||"";
+  useEffect(()=>{setList(null);setEdit(null);loadArrangements(fh).then(setList);},[fh]);
+  const inp="w-full border-2 border-gray-200 rounded-xl px-3 py-2 text-base focus:border-gray-900 outline-none";
+  async function upload(files){
+    files=Array.from(files||[]).filter(f=>/pdf/i.test(f.type)||/\.pdf$/i.test(f.name));
+    if(!files.length)return setErr("Please choose a PDF.");
+    setErr("");setBusy("Reading "+files.map(f=>f.name).join(", ")+"…");
+    try{
+      let data={};for(const f of files)data=mergeArrangement(data,parseArrangement(await pdfRows(f)));
+      if(!data.lastName&&!data.firstName){setBusy("");return setErr("Couldn't find the deceased's details in this PDF. At the moment Lumière reads the FuneralBuddy Funeral Sheet and Case Report.");}
+      const cur=await loadArrangements(fh);
+      const nm=s=>String(s||"").trim().toLowerCase();
+      const match=cur.find(x=>(data.caseNumber&&x.data.caseNumber===data.caseNumber)||(nm(x.data.lastName)===nm(data.lastName)&&x.data.dob&&x.data.dob===data.dob));
+      const id=match?.id||Math.random().toString(36).slice(2,10);
+      const paths=[];
+      for(const f of files){try{const path=`prearrivals/${id}/${Date.now()}_${f.name.replace(/[^\w.-]+/g,"_")}`;
+        const r=await fetch(`${SUPABASE_URL}/storage/v1/object/Case-documents/${path}`,{method:"POST",headers:{"apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY,"Content-Type":"application/pdf","x-upsert":"true"},body:f});
+        if(r.ok)paths.push({name:f.name,path});}catch(e){}}
+      const rec=match?{...match,data:mergeArrangement(match.data,data),files:[...(match.files||[]),...paths],updatedAt:new Date().toISOString()}
+        :{id,fh,status:"waiting",createdAt:new Date().toISOString(),by:user.name,data,files:paths};
+      setEdit({rec,isNew:!match,filled:Object.keys(data).filter(k=>data[k]&&k!=="products"&&k!=="services").length});
+    }catch(e){setErr("Couldn't read the PDF ("+(e.message||e)+").");}
+    setBusy("");
+  }
+  async function save(rec){
+    setBusy("Saving…");
+    const cur=await loadArrangements(fh);const nl=[rec,...cur.filter(x=>x.id!==rec.id)];
+    await saveArrangements(fh,nl);setList(nl);setEdit(null);setBusy("");
+    logActivity(user,"📄 ARRANGEMENT UPLOADED",`${rec.data.firstName||""} ${rec.data.lastName||""}`.trim(),"","");
+  }
+  async function remove(rec){if(!window.confirm(`Delete the arrangement for ${rec.data.firstName} ${rec.data.lastName}?`))return;const nl=(await loadArrangements(fh)).filter(x=>x.id!==rec.id);await saveArrangements(fh,nl);setList(nl);setEdit(null);}
+  const setD=(k,v)=>setEdit(e=>({...e,rec:{...e.rec,data:{...e.rec.data,[k]:v}}}));
+  const shown=(list||[]).filter(x=>tab==="waiting"?x.status!=="arrived":x.status==="arrived");
+  if(edit){const d=edit.rec.data;return(
+    <div className="max-w-3xl mx-auto px-4 py-6">
+      <button onClick={()=>setEdit(null)} className="mb-4 text-sm font-black underline text-gray-500">← Back to arrangements</button>
+      <h1 className="text-2xl font-black">{d.lastName?String(d.lastName).toUpperCase()+", ":""}{d.firstName}</h1>
+      <p className="text-sm text-gray-500 mb-4">{edit.isNew===undefined?"Arrangement details":edit.isNew?`Read from the PDF: ${edit.filled} details found. Check them, then save.`:`Added to the existing arrangement — only empty details were filled. Check, then save.`}</p>
+      {ARR_FIELDS.map(([title,fs])=><div key={title} className="bg-white border-2 border-gray-200 rounded-2xl p-4 mb-3">
+        <div className="text-xs font-black uppercase tracking-widest text-gray-500 mb-2">{title}</div>
+        <div className="grid sm:grid-cols-2 gap-2">{fs.map(([k,l,t])=><label key={k} className="block"><span className="text-[11px] font-bold text-gray-500">{l}</span><input type={t||"text"} className={inp+(d[k]?"":" bg-gray-50")} value={d[k]||""} onChange={e=>setD(k,e.target.value)}/></label>)}</div>
+        {title==="Coffin & preparation"&&(d.products||[]).length>0&&<div className="mt-3"><span className="text-[11px] font-bold text-gray-500">Products on the arrangement</span><ul className="text-sm list-disc ml-5">{d.products.map(p=><li key={p}>{p}</li>)}</ul></div>}
+      </div>)}
+      {(edit.rec.files||[]).length>0&&<p className="text-sm mb-3">📎 {edit.rec.files.map(f=><a key={f.path} href={getDocumentUrl(f.path.split("/").map(encodeURIComponent).join("/"))} target="_blank" rel="noreferrer" className="underline mr-3">{f.name}</a>)}</p>}
+      <div className="bg-blue-50 border-2 border-blue-200 rounded-2xl p-3 text-sm text-blue-900 mb-4">When {d.firstName||"they"} arrive{d.firstName?"s":""}, the check-in screen offers these details. The 2nd Note then fills in the disposal, service, coffin, flowers and preparation, and the Dr Ref address.</div>
+      <div className="flex gap-2">
+        <button disabled={!!busy} onClick={()=>save(edit.rec)} className="flex-1 py-3.5 rounded-xl bg-gray-900 text-white font-black uppercase disabled:opacity-40">{busy||"💾 Save arrangement"}</button>
+        {edit.isNew!==true&&<button onClick={()=>remove(edit.rec)} className="px-4 rounded-xl border-2 border-red-300 text-red-700 font-black text-sm">Delete</button>}
+      </div>
+    </div>);}
+  return(
+    <div className="max-w-3xl mx-auto px-4 py-6">
+      <button onClick={onBack} className="w-full mb-6 py-3 rounded-2xl border-2 border-gray-300 font-black uppercase text-gray-700">← Back to home</button>
+      <h1 className="text-2xl font-black">📄 Arrangements</h1>
+      <p className="text-sm text-gray-500 mb-4">Upload the arrangement PDF from your funeral software before your deceased comes into care. Lumière fills in the check-in and the 2nd Note from it.</p>
+      {!isFD&&<select className={inp+" mb-4"} value={fh} onChange={e=>setFh(e.target.value)}>{ARR_FHS.map(id=><option key={id} value={id}>{(BRIEF_BRAND[id]||[])[0]||(FUNERAL_HOMES.find(f=>f.id===id)||{}).name||id}</option>)}</select>}
+      <label className={"block w-full py-5 rounded-2xl border-2 border-dashed border-gray-900 bg-white text-center cursor-pointer hover:bg-gray-50 "+(busy?"opacity-50 pointer-events-none":"")}>
+        <div className="font-black text-lg">{busy||"⬆ Upload arrangement PDF"}</div>
+        <div className="text-xs text-gray-500 mt-1">FuneralBuddy Funeral Sheet and/or Case Report · you can choose both at once</div>
+        <input type="file" accept="application/pdf,.pdf" multiple className="hidden" onChange={e=>{upload(e.target.files);e.target.value="";}}/>
+      </label>
+      {err&&<p className="mt-3 text-sm font-bold text-red-700 bg-red-50 border-2 border-red-200 rounded-xl px-3 py-2">{err}</p>}
+      <div className="flex gap-2 mt-6 mb-3">{[["waiting","Waiting to arrive"],["arrived","Arrived"]].map(([k,l])=><button key={k} onClick={()=>setTab(k)} className={"px-4 py-2 rounded-xl text-sm font-black "+(tab===k?"bg-gray-900 text-white":"bg-white border-2 border-gray-200 text-gray-600")}>{l} ({(list||[]).filter(x=>k==="waiting"?x.status!=="arrived":x.status==="arrived").length})</button>)}</div>
+      {list===null&&<p className="text-gray-400 text-center py-6">Loading…</p>}
+      {list&&!shown.length&&<p className="text-gray-400 text-center py-6">{tab==="waiting"?`No arrangements waiting for ${fhName}.`:"None yet."}</p>}
+      <div className="space-y-2">{shown.map(x=><button key={x.id} onClick={()=>setEdit({rec:x})} className="w-full text-left bg-white border-2 border-gray-200 hover:border-gray-900 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+        <span><span className="font-black">{String(x.data.lastName||"").toUpperCase()}, {x.data.firstName}</span> <span className="text-xs text-gray-400">{x.data.dod?"DOD "+fmt(x.data.dod):"Not yet passed"}{x.data.disposition?" · "+x.data.disposition:""}{x.data.disposalDate?" "+fmt(x.data.disposalDate):""}</span></span>
+        <span className={"text-xs font-black px-2 py-1 rounded-full whitespace-nowrap "+(x.status==="arrived"?"bg-green-100 text-green-800":"bg-amber-100 text-amber-800")}>{x.status==="arrived"?"✓ In care "+(x.caseRef||""):"Waiting"}</span>
+      </button>)}</div>
+    </div>);
 }
 
 function StaffBriefView({user,cases,onBack}){
@@ -8617,6 +8732,7 @@ export default function App() {
   if(action==="leuracerts"&&(isAdmin||isMSS)) return wrap(<LeuraCertsView user={user} cases={liveCases} onBack={()=>setAction(null)}/>);
   if(action==="coffins"&&isAdmin) return wrap(<CoffinsView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
   if(action==="nsnalabels"&&(isAdmin||isMSS)) return wrap(<NsnaLabelsView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
+  if(action==="arrangements"&&(isAdmin||(user?.role==="fd"&&ARR_FHS.includes(user?.funeralHomeId)))) return wrap(<ArrangementsView user={user} onBack={()=>setAction(null)}/>);
   if(action==="staffbrief"&&(isAdmin||(user?.role==="fd"&&BRIEF_FHS.includes(user?.funeralHomeId)))) return wrap(<StaffBriefView user={user} cases={isAdmin?liveCases:liveCases.filter(c=>c.funeralHomeId===user.funeralHomeId)} onBack={()=>setAction(null)}/>);
   if(action==="requests"&&(isAdmin||isMSS||user?.role==="fd")) return wrap(<RequestsView user={user} onBack={()=>setAction(null)}/>);
   if(action==="valuables"&&(isAdmin||isMSS)) return wrap(<ValuablesView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
