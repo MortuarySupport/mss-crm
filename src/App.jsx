@@ -4414,7 +4414,7 @@ function StaffBriefView({user,cases,onBack}){
   const replyOf=x=>x?.replyPick||autoReply(x?.signOff);
   const list=cases.filter(c=>c.funeralHomeId===fh&&c.status!=="deleted"&&c.status!=="part"&&(!c.checkedOut||(Date.now()-new Date(c.checkout?.checkedOutAt||0))<14*864e5))
     .sort((x,y)=>(x.lastName||"").localeCompare(y.lastName||""));
-  useEffect(()=>{if(!list.length)return;sb(`app_settings?select=key,updated_at&key=in.(${list.map(c=>briefKey(c.id)).join(",")})`).then(r=>setHave(Object.fromEntries((r||[]).map(x=>[x.key,x.updated_at])))).catch(()=>{});},[fh,cases.length]);
+  useEffect(()=>{if(!list.length)return;sb(`app_settings?select=key,value,updated_at&key=in.(${list.map(c=>briefKey(c.id)).join(",")})`).then(r=>setHave(Object.fromEntries((r||[]).map(x=>{let v={};try{v=JSON.parse(x.value)||{};}catch(e){}return [x.key,{at:x.updated_at,staff:(v.staffList||[]).filter(s=>s.name),resp:v.responses||{}}];})))).catch(()=>{});},[fh,cases.length,sel]);
   async function open(c){
     setBusy(true);setSel(c);
     try{
@@ -4452,7 +4452,7 @@ function StaffBriefView({user,cases,onBack}){
     const nb={...b,responses:{...(b.responses||{}),...resp},token,fhName,caseRef:sel.caseRef,replyTo:replyOf(b),link:(b.staffList||[]).length?`${location.origin}/?brief=${sel.id}.${token}`:""};
     setB(nb);learnTeam(nb.staffList);
     await sb(`app_settings?on_conflict=key`,{method:"POST",body:JSON.stringify({key:briefKey(sel.id),value:JSON.stringify(nb),updated_at:new Date().toISOString()}),prefer:"resolution=merge-duplicates,return=representation"});
-    setSaved("✓ Saved "+new Date().toLocaleTimeString("en-AU",{hour:"numeric",minute:"2-digit"}));setHave(h=>({...h,[briefKey(sel.id)]:new Date().toISOString()}));
+    setSaved("✓ Saved "+new Date().toLocaleTimeString("en-AU",{hour:"numeric",minute:"2-digit"}));setHave(h=>({...h,[briefKey(sel.id)]:{at:new Date().toISOString(),staff:(nb.staffList||[]).filter(s=>s.name),resp:nb.responses||{}}}));
     if(!quiet)logActivity(user,"📣 STAFF BRIEF SAVED",b.deceased,sel.caseRef,sel.id);
     return nb;
   }
@@ -4601,7 +4601,10 @@ function StaffBriefView({user,cases,onBack}){
       <div className="space-y-2">{list.map(c=>(
         <button key={c.id} onClick={()=>open(c)} className="w-full text-left bg-white border-2 border-gray-200 hover:border-gray-900 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
           <span><span className="font-black">{(c.lastName||"").toUpperCase()}, {c.firstName}</span> <span className="text-xs text-gray-400">{c.caseRef}</span>{c.checkedOut&&<span className="text-xs text-gray-400"> · checked out</span>}</span>
-          <span className={"text-xs font-black px-2 py-1 rounded-full "+(have[briefKey(c.id)]?"bg-green-100 text-green-800":"bg-gray-100 text-gray-500")}>{have[briefKey(c.id)]?"Brief saved":"New"}</span>
+          {(()=>{const h=have[briefKey(c.id)];if(!h)return <span className="text-xs font-black px-2 py-1 rounded-full bg-gray-100 text-gray-500">New</span>;
+            if(!h.staff.length)return <span className="text-xs font-black px-2 py-1 rounded-full bg-green-100 text-green-800">Brief saved</span>;
+            return <span className="flex flex-wrap justify-end gap-x-3 gap-y-1">{h.staff.map(s=>{const r=h.resp[s.id]||{};const col=r.declinedAt?"bg-red-500":r.confirmedAt?"bg-green-500":"bg-orange-400";
+              return <span key={s.id} title={r.declinedAt?"Can't make it":r.confirmedAt?"Confirmed":"Not confirmed yet"} className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-700 whitespace-nowrap"><span className={"w-2.5 h-2.5 rounded-full "+col}/>{String(s.name).trim().split(/\s+/)[0]}</span>;})}</span>;})()}
         </button>))}</div>
     </div>);
 }
