@@ -25,7 +25,7 @@ function resolveForms(raw) {
 }
 const FORMS = resolveForms(RAW_FORMS);
 import TimeButtons from "./TimeButtons.jsx";
-import { NamePlateEditor, defaultPlate, plateNameProblem } from "./namePlate.jsx";
+import { NamePlateEditor, defaultPlate, plateNameProblem, plateImagePng, plateHasWording } from "./namePlate.jsx";
 
 // ─── 2ND NOTES ────────────────────────────────────────────────────────────────
 // Each funeral home has its own form in secondNoteForms.json (fields, PDF
@@ -234,6 +234,31 @@ async function buildPdf(form, answers, submittedAt, editedAt, version) {
     page.drawRectangle({ x: x0, y: H - b, width: x1 - x0, height: b - t, color: rgb(1, 1, 1), opacity: sec.na.fade ?? 0.7 });
     text(sec.na.label || "NOT APPLICABLE", sec.na.at?.[0] ?? x0 + 2, sec.na.at?.[1] ?? (t + 18), x1 - x0 - 4, sec.na.size || 12);
   }
+  // Name plate mock-up on its own page at the end, to check the engraved plate against at the mortuary
+  try {
+    const pl = answers._plate || defaultPlate(answers);
+    if (!answers._nsna && plateHasWording(pl)) {
+      const img = await plateImagePng({ ...pl, firstName: answers.firstName, lastName: answers.lastName, dob: answers.dob, dod: answers.dod });
+      const reg = await doc.embedFont(StandardFonts.Helvetica);
+      const fix = v => String(v ?? "").replace(/[\u2013\u2014]/g, "-").replace(/[\u2018\u2019]/g, "'"), T = v => fix(v).replace(/[^\x20-\x7E\xA0-\xFF]/g, "");
+      const pg = doc.addPage([595.28, 841.89]); const PH = 841.89;
+      const dt = (s, x, y, size, f = font, col = rgb(0, 0, 0)) => pg.drawText(T(s), { x, y: PH - y, size, font: f, color: col });
+      dt("NAME PLATE - CHECK BEFORE IT LEAVES MSS", 40, 60, 18);
+      dt(`${String(answers.lastName || "").toUpperCase()}, ${answers.firstName || ""}`, 40, 86, 14);
+      dt(`${img.finish} - ${img.size}`, 40, 104, 10, reg, rgb(.35, .35, .35));
+      const png = await doc.embedPng(img.bytes), maxW = 515, w = Math.min(maxW, img.w * 0.85), h = w * img.h / img.w;
+      pg.drawImage(png, { x: (595.28 - w) / 2, y: PH - 125 - h, width: w, height: h });
+      let y = 125 + h + 30;
+      dt("WORDING", 40, y, 10, font, rgb(.35, .35, .35)); y += 18;
+      img.lines.forEach((l, i) => { const s = T(l); if (s.trim()) { dt(`Line ${i + 1}:  ${s}`, 40, y, 13, reg); y += 20; } });
+      if (img.lines.some(l => T(l) !== fix(l))) { dt("(Some characters can't be shown here - see the picture above.)", 40, y, 9, reg, rgb(.4, .4, .4)); y += 16; }
+      y += 16;
+      dt("MORTUARY CHECK", 40, y, 10, font, rgb(.35, .35, .35)); y += 22;
+      [["Engraved plate matches this mock-up (name, dates, message, finish)", 0], ["Plate fitted to the correct coffin", 0], ["Driver confirmed the plate at check-out", 0]].forEach(([s]) => {
+        pg.drawRectangle({ x: 40, y: PH - y - 3, width: 13, height: 13, borderColor: rgb(0, 0, 0), borderWidth: 1 }); dt(s, 62, y + 7, 11, reg); y += 24; });
+      y += 14; dt("Checked by: ______________________________     Date: ________________", 40, y, 11, reg);
+    }
+  } catch (e) { console.warn("name plate page", e); }
   // Edited versions: "Vers#2 | 01/10/2026 | 13:55" in the top-right corner of every page
   if (version > 0 && editedAt) {
     const t = new Date(editedAt);

@@ -249,6 +249,26 @@ export async function downloadEtchPdf(spec, sets, c) {
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 
+// A PNG of the plate mock-up (photo of the real plate with the wording on it), for PDFs and checking
+const fontIdsFor = spec => spec.size === "europag" ? { name: "times", dates: "times", message: "times" } : lineFonts(spec);
+export const plateHasWording = spec => !!(spec && spec.show && (spec.show.name || spec.show.dates || spec.show.message));
+export async function plateImagePng(spec, scale = 2) {
+  const ids = fontIdsFor(spec);
+  const r = await Promise.all(LINES.map(([k]) => loadFontSet(ids[k])));
+  const sets = { name: r[0], dates: r[1], message: r[2] };
+  const { P, lines } = plateLayout(spec, sets), ix = (P.W - P.iw) / 2, iy = (P.H - P.ih) / 2;
+  const F = FINISHES[spec.finish] || FINISHES.silver, [x1, y1, x2, y2] = F.panel, pw = x2 - x1, ph = y2 - y1, k = Math.min(pw / P.iw, ph / P.ih);
+  const tx = x1 + (pw - P.iw * k) / 2 - ix * k, ty = y1 + (ph - P.ih * k) / 2 - iy * k;
+  const d = lines.map(l => textPath(l.f, l.t, l.sz, l.x, l.y)).join("");
+  const load = src => new Promise((res, rej) => { const im = new Image(); im.crossOrigin = "anonymous"; im.onload = () => res(im); im.onerror = () => rej(new Error("image " + src)); im.src = src; });
+  const cv = document.createElement("canvas"); cv.width = F.w * scale; cv.height = F.h * scale; const c = cv.getContext("2d");
+  c.drawImage(await load(F.src), 0, 0, cv.width, cv.height);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${F.w * scale}" height="${F.h * scale}" viewBox="0 0 ${F.w} ${F.h}"><g transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${k.toFixed(4)})"><path d="${d}" fill="#ffffff" opacity=".45" transform="translate(0 .22)"/><path d="${d}" fill="${F.ink}" opacity=".9"/></g></svg>`;
+  c.drawImage(await load("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)), 0, 0, cv.width, cv.height);
+  const blob = await new Promise(res => cv.toBlob(res, "image/png"));
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), w: F.w, h: F.h, lines: lines.map(l => l.t), finish: F.label, size: (PLATES[spec.size] || PLATES.large).label };
+}
+
 function useFontSets(spec) {
   const ids = spec.size === "europag" ? { name: "times", dates: "times", message: "times" } : lineFonts(spec), key = LINES.map(([k]) => ids[k]).join("|");
   const [sets, setSets] = useState(null); const [err, setErr] = useState("");

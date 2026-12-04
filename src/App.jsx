@@ -4526,8 +4526,30 @@ function SignaturePad({onSave}) {
   );
 }
 
+// Check-out: the name plate as the funeral director ordered it, to compare with the plate on the coffin
+function CoNamePlate({c,plate,setPlate}){
+  useEffect(()=>{
+    let live=true;setPlate(null);
+    if(c.prep?.namePlate?.label)return; // MSS NSNA: printed name label, no plate
+    const saved=c.prep?.namePlate?.plate;
+    if(saved){setPlate({...saved,...(c.prep.namePlate.person||{firstName:c.firstName,lastName:c.lastName,dob:c.dob,dod:c.dod})});return;}
+    sb(`second_notes?select=answers&case_id=eq.${c.id}&order=submitted_at.desc&limit=1`).then(r=>{const a=r?.[0]?.answers;if(!live||!a||a._nsna||!a._plate)return;
+      setPlate({...a._plate,firstName:c.firstName,lastName:c.lastName,dob:c.dob,dod:c.dod});}).catch(()=>{});
+    return()=>{live=false;};
+  },[c.id]);
+  if(!plate||!plate.show||!(plate.show.name||plate.show.dates||plate.show.message))return null;
+  return(
+    <div className="mb-5 bg-white border-2 border-gray-900 rounded-2xl p-4">
+      <p className="text-xs font-black uppercase tracking-widest text-gray-900 mb-1">Name plate — check it matches the plate on the coffin</p>
+      <p className="text-xs text-gray-500 mb-3">Name, dates, message and finish should be exactly as below. If not, stop and tell MSS.</p>
+      <div className="max-w-md mx-auto"><NamePlatePreview spec={plate}/></div>
+      <p className="text-xs text-gray-500 mt-2 text-center">{(FINISHES[plate.finish]||FINISHES.silver).label} · {(PLATES[plate.size]||PLATES.large).label}</p>
+    </div>);
+}
+
 function CheckOutFlow({user,cases,onUpdateCase,onBack}) {
   const [step,setStep]=useState(user?.role==="fd"?2:1);
+  const [coPlate,setCoPlate]=useState(null); // name plate mock-up for the driver to check against the real plate
   const [checkoutRole,setCheckoutRole]=useState(user?.role==="fd"?"FUNERAL DIRECTOR":user?.role==="transfer"?"DRIVER":"");
   const [selFH,setSelFH]=useState(user?.role==="fd"?FUNERAL_HOMES.find(f=>f.id===user.funeralHomeId):null);
   const [showPast,setShowPast]=useState(false);
@@ -4745,6 +4767,8 @@ function CheckOutFlow({user,cases,onUpdateCase,onBack}) {
             </div>
             {coAdmin&&<button type="button" onClick={()=>setCoTimeOpen(o=>!o)} className="shrink-0 ml-3 px-4 py-2 rounded-xl bg-white text-gray-900 font-black text-xs uppercase">{coTimeOpen?"✓ Done":"✎ Change"}</button>}
           </div>
+
+          <CoNamePlate c={selCase} plate={coPlate} setPlate={setCoPlate}/>
 
           <div className="mb-5"><CaseViewCard c={selCase}/></div>
 
