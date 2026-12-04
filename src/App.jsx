@@ -6030,6 +6030,37 @@ function ChangesView({cases,onUpdateCase}){
 }
 
 // ─── MASTER CALENDAR ──────────────────────────────────────────────────────────
+// ─── Week time grid: bookings drawn for their full length; overlapping ones side by side ───
+const SLOT_COUNT=25; // 08:00 … 20:00 in half hours
+function slotIndex(time){const[h,m]=String(time||"08:00").split(":").map(x=>parseInt(x)||0);return Math.max(0,Math.min(SLOT_COUNT-1,(h-8)*2+(m>=30?1:0)));}
+function layoutLanes(evs){ // evs: {start,len}; adds lane / lanes
+  const s=[...evs].sort((a,b)=>a.start-b.start||b.len-a.len);let group=[],end=-1;
+  const flush=()=>{const lanesEnd=[];group.forEach(e=>{let l=lanesEnd.findIndex(x=>x<=e.start);if(l<0){l=lanesEnd.length;lanesEnd.push(0);}lanesEnd[l]=e.start+e.len;e.lane=l;});group.forEach(e=>e.lanes=lanesEnd.length);group=[];};
+  s.forEach(e=>{if(e.start>=end&&group.length)flush();group.push(e);end=Math.max(end,e.start+e.len);});flush();return s;
+}
+function WeekTimeGrid({columns,events,rowH=22,timeW=48,minColW=0}){
+  const byCol={};events.forEach(e=>{(byCol[e.col]=byCol[e.col]||[]).push({...e,len:Math.max(1,Math.min(e.len,SLOT_COUNT-e.start))});});
+  Object.keys(byCol).forEach(k=>{byCol[k]=layoutLanes(byCol[k]);});
+  return(
+    <div className="overflow-x-auto">
+      <div style={{display:"grid",gridTemplateColumns:`${timeW}px repeat(${columns.length},minmax(${minColW}px,1fr))`,gridTemplateRows:`auto repeat(${SLOT_COUNT},${rowH}px)`,minWidth:minColW?timeW+columns.length*minColW:600}}>
+        <div style={{gridRow:1,gridColumn:1,fontSize:"9px",color:"#9ca3af",fontWeight:900,padding:"3px",alignSelf:"end"}}>TIME</div>
+        {columns.map((c,ci)=><div key={"h"+c.key} style={{gridRow:1,gridColumn:ci+2,...c.headStyle}}>{c.head}</div>)}
+        {CALENDAR_SLOTS.map(({half,label},ri)=>[
+          <div key={"t"+ri} style={{gridRow:ri+2,gridColumn:1,fontSize:"9px",fontWeight:900,color:half?"#d1d5db":"#6b7280",padding:"1px 3px",whiteSpace:"nowrap"}}>{label}</div>,
+          ...columns.map((c,ci)=><div key={c.key+"_"+ri} onClick={c.onCellClick?()=>c.onCellClick(label):undefined}
+            style={{gridRow:ri+2,gridColumn:ci+2,backgroundColor:half?(c.bgHalf||"#f9fafb"):(c.bg||"#fff"),borderBottom:"1px solid #f0f0f0",borderRight:c.borderRight||"1px solid #f3f4f6",cursor:c.onCellClick?"pointer":"default",display:"flex",alignItems:"center",justifyContent:"center",color:"#e5e7eb",fontSize:"11px",fontWeight:900}}>{c.onCellClick?"+":null}</div>)
+        ])}
+        {columns.map((c,ci)=>(byCol[c.key]||[]).length?(
+          <div key={"o"+c.key} style={{gridRow:`2 / span ${SLOT_COUNT}`,gridColumn:ci+2,position:"relative",pointerEvents:"none"}}>
+            {byCol[c.key].map((e,i)=>(
+              <div key={i} style={{position:"absolute",top:`calc(${e.start/SLOT_COUNT*100}% + 1px)`,height:`calc(${e.len/SLOT_COUNT*100}% - 2px)`,left:`calc(${e.lane/e.lanes*100}% + 1px)`,width:`calc(${100/e.lanes}% - 2px)`,pointerEvents:"auto",overflow:"hidden",boxSizing:"border-box",borderRadius:"4px",padding:"2px 3px",...e.style}}>{e.render()}</div>
+            ))}
+          </div>):null)}
+      </div>
+    </div>);
+}
+
 function MasterCalendar({cases,calendarBookings,vehicleBookings}){
   const[weekBase,setWeekBase]=useState(todaySydney());
   const weekDates=getWeekDates(weekBase);
@@ -6095,6 +6126,32 @@ function MasterCalendar({cases,calendarBookings,vehicleBookings}){
       if(half){half=false;h++;}else{half=true;}
     }
   });
+
+  // Events with real start + length (in half-hour slots) for the grid
+  const hm=(h,half)=>`${String(h).padStart(2,"0")}:${half?"30":"00"}`;
+  const fmtEnd=(start,len)=>{const m=8*60+(start+len)*30;return`${String(Math.floor(m/60)).padStart(2,"0")}:${String(m%60).padStart(2,"0")}`;};
+  const evList=[];
+  cases.filter(c=>c.prep?.viewingSlot&&c.prep?.viewing==="Yes").forEach(c=>{
+    const slot=fullSlot(c.prep);if(!slot)return;const[date,time]=slot.split("_");if(!weekDates.includes(date))return;
+    const len=(c.prep?.viewingDuration||"1 HR")==="2 HR"?4:2,start=slotIndex(time);
+    evList.push({room:"ViewingRoom",date,start,len,label:c.funeralHomeName||"",label2:(c.lastName||"").toUpperCase(),time:`${time}–${fmtEnd(start,len)}`});
+  });
+  (calendarBookings||[]).forEach(b=>{
+    if(!b.slot||!String(b.slot).includes("_"))return;const[date,time]=b.slot.split("_");if(!weekDates.includes(date))return;
+    const len=(b.duration||"1 HOUR")==="2 HOURS"?4:2,start=slotIndex(time),parts=(b.deceased_label||"").split(" — ");
+    evList.push({room:b.type==="Viewing Room"?"ViewingRoom":"FamilyRoom",date,start,len,label:parts[0]||b.type,label2:parts[1]||"",time:`${time}–${fmtEnd(start,len)}`});
+  });
+  (vehicleBookings||[]).forEach(b=>{
+    if(!weekDates.includes(b.date))return;const start=slotIndex(b.time),len=Math.max(1,Math.ceil((Number(b.hours)||1)*2));
+    evList.push({room:"Vehicle",date:b.date,start,len,label:b.job_type,label2:b.case_label||"TBC",label3:(b.staff||[]).join(", "),time:`${b.time||"08:00"}–${fmtEnd(start,len)}`,completed:b.completed,booking:b});
+  });
+  // Vehicle clashes: overlapping jobs on the same day that share a staff member or a vehicle
+  evList.filter(e=>e.room==="Vehicle").forEach((a,i,arr)=>arr.forEach((b,j)=>{
+    if(j<=i||a.date!==b.date||a.start>=b.start+b.len||b.start>=a.start+a.len)return;
+    const va=VEHICLE_JOB_TYPES.find(x=>x.label===a.label)?.vehicle,vb=VEHICLE_JOB_TYPES.find(x=>x.label===b.label)?.vehicle;
+    const sa=a.booking.staff||[],shared=(b.booking.staff||[]).some(s=>sa.includes(s));
+    if(shared||(va&&va===vb)){a.clash=true;b.clash=true;}
+  }));
 
   // Detect clashes - same staff member or vehicle booked twice at same time
   function detectClashes(){
@@ -6179,56 +6236,23 @@ function MasterCalendar({cases,calendarBookings,vehicleBookings}){
           <button onClick={nextWeek} className="px-3 py-1.5 rounded-lg bg-gray-900 text-white text-xs font-black hover:bg-gray-700 transition">NEXT →</button>
         </div>
       </div>
-      <div className="overflow-x-auto">
-        <table style={{minWidth:"700px",width:"100%",borderCollapse:"collapse",tableLayout:"fixed"}}>
-          <thead>
-            <tr>
-              <th style={{width:"48px",padding:"3px",fontSize:"9px",color:"#9ca3af",textAlign:"left",fontWeight:"900"}}>TIME</th>
-              {weekDates.map(d=>{
-                const dd=new Date(d+"T12:00:00");const isToday=d===todaySydney();
-                const dayLabel=dd.toLocaleDateString("en-AU",{weekday:"short"})+" "+dd.getDate();
-                return[
-                  <th key={d+"vr"} style={{padding:"3px",textAlign:"center",backgroundColor:isToday?"#bbf7d0":"#e5f5ec",fontSize:"9px",fontWeight:"900",color:"#15803d",borderRight:"1px solid #fff"}}>{dayLabel}<br/>Viewing</th>,
-                  <th key={d+"fm"} style={{padding:"3px",textAlign:"center",backgroundColor:isToday?"#bfdbfe":"#e8f0fe",fontSize:"9px",fontWeight:"900",color:"#1d4ed8",borderRight:"1px solid #fff"}}>{dayLabel}<br/>Family</th>,
-                  <th key={d+"vh"} style={{padding:"3px",textAlign:"center",backgroundColor:isToday?"#e5e7eb":"#f3f4f6",fontSize:"9px",fontWeight:"900",color:"#374151",borderRight:"2px solid #d1d5db"}}>{dayLabel}<br/>Veh/Stf</th>,
-                ];
-              })}
-            </tr>
-          </thead>
-          <tbody>
-          {CALENDAR_SLOTS.map(({hour,half,label})=>(
-            <tr key={label} style={{borderBottom:"1px solid #f3f4f6"}}>
-              <td style={{fontSize:"9px",fontWeight:"900",color:half?"#d1d5db":"#6b7280",padding:"1px 3px",verticalAlign:"top",whiteSpace:"nowrap"}}>{label}</td>
-              {weekDates.map(date=>{
-                const key=`${date}_${hour}_${half?"half":"full"}`;
-                const isClash=clashes.has(key);
-                return["ViewingRoom","FamilyRoom","Vehicle"].map((roomKey,ri)=>{
-                  const emptyBg=["#f0fdf4","#eff6ff","#f9fafb"][ri];
-                  const emptyBgHalf=["#e8faf0","#e8f0fe","#f3f4f6"][ri];
-                  const colors2={ViewingRoom:{bg:"#bbf7d0",border:"#16a34a",text:"#166534"},FamilyRoom:{bg:"#bfdbfe",border:"#2563eb",text:"#1e40af"},Vehicle:{bg:"#e5e7eb",border:"#6b7280",text:"#1f2937"}};
-                  const col=colors2[roomKey];
-                  const slot=slotMap[roomKey][key];
-                  const borderRight=ri===2?"2px solid #d1d5db":"1px solid #fff";
-                  if(slot?.isContinuation) return null;
-                  if(slot){
-                    const clash=isClash&&roomKey==="Vehicle";
-                    return(
-                      <td key={`${date}_${roomKey}`} rowSpan={slot.spanOf||1} style={{padding:"1px",backgroundColor:clash?"#fef2f2":col.bg,border:`2px solid ${clash?"#dc2626":col.border}`,borderRadius:"3px",verticalAlign:"top",borderRight}}>
-                        {clash&&<div style={{fontSize:"8px",color:"#dc2626",fontWeight:"900"}}>⚠ CLASH</div>}
-                        <div style={{fontSize:"9px",fontWeight:"900",color:clash?"#dc2626":col.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{slot.label}</div>
-                        <div style={{fontSize:"8px",color:"#6b7280",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{slot.label2}</div>
-                        {slot.label3&&<div style={{fontSize:"8px",color:"#9ca3af",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{slot.label3}</div>}
-                      </td>
-                    );
-                  }
-                  return <td key={`${date}_${roomKey}`} style={{padding:"1px",backgroundColor:half?emptyBgHalf:emptyBg,borderRight,borderBottom:"1px solid #f0f0f0",minHeight:"18px"}}/>;
-                });
-              })}
-            </tr>
-          ))}
-          </tbody>
-        </table>
-      </div>
+      {(()=>{
+        const RC={ViewingRoom:{bg:"#bbf7d0",border:"#16a34a",text:"#166534",e:"#f0fdf4",eh:"#e8faf0",head:"#e5f5ec",headToday:"#bbf7d0",hc:"#15803d",name:"Viewing"},
+                  FamilyRoom:{bg:"#bfdbfe",border:"#2563eb",text:"#1e40af",e:"#eff6ff",eh:"#e8f0fe",head:"#e8f0fe",headToday:"#bfdbfe",hc:"#1d4ed8",name:"Family"},
+                  Vehicle:{bg:"#e5e7eb",border:"#6b7280",text:"#1f2937",e:"#f9fafb",eh:"#f3f4f6",head:"#f3f4f6",headToday:"#e5e7eb",hc:"#374151",name:"Veh/Stf"}};
+        const columns=weekDates.flatMap(d=>{const dd=new Date(d+"T12:00:00");const isToday=d===todaySydney();const dl=dd.toLocaleDateString("en-AU",{weekday:"short"})+" "+dd.getDate();
+          return ["ViewingRoom","FamilyRoom","Vehicle"].map((rk,ri)=>({key:d+"|"+rk,bg:RC[rk].e,bgHalf:RC[rk].eh,borderRight:ri===2?"2px solid #d1d5db":"1px solid #fff",
+            head:<>{dl}<br/>{RC[rk].name}</>,headStyle:{padding:"3px",textAlign:"center",backgroundColor:isToday?RC[rk].headToday:RC[rk].head,fontSize:"9px",fontWeight:900,color:RC[rk].hc,borderRight:ri===2?"2px solid #d1d5db":"1px solid #fff"}}));});
+        const events=evList.map(e=>{const c=RC[e.room];const clash=!!e.clash;return{col:e.date+"|"+e.room,start:e.start,len:e.len,
+          style:{backgroundColor:clash?"#fef2f2":e.completed?"#dcfce7":c.bg,border:`2px solid ${clash?"#dc2626":c.border}`},
+          render:()=><>{clash&&<div style={{fontSize:"8px",color:"#dc2626",fontWeight:900}}>⚠ CLASH</div>}
+            <div style={{fontSize:"9px",fontWeight:900,color:clash?"#dc2626":c.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{e.label}</div>
+            <div style={{fontSize:"8px",color:"#6b7280",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{e.label2}</div>
+            {e.label3&&<div style={{fontSize:"8px",color:"#6b7280",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{e.label3}</div>}
+            {e.time&&<div style={{fontSize:"8px",color:"#6b7280"}}>{e.time}</div>}
+            {e.completed&&<div style={{fontSize:"8px",color:"#16a34a",fontWeight:900}}>✓ DONE</div>}</>};});
+        return <WeekTimeGrid columns={columns} events={events} rowH={20} minColW={34}/>;
+      })()}
     </div>
   );
 }
@@ -7463,57 +7487,29 @@ function VehicleWeekView({weekDates,vehicleBookings,onAddVehicleBooking,onUpdate
   return(
     <div>
       {!readOnly&&<button onClick={()=>setShowModal(true)} className="mb-4 px-5 py-2.5 rounded-xl bg-gray-900 text-white font-black text-sm uppercase hover:bg-gray-700 transition">+ ADD JOB</button>}
-      <div className="overflow-x-auto">
-        <table style={{minWidth:"600px",width:"100%",borderCollapse:"collapse",tableLayout:"fixed"}}>
-          <thead>
-            <tr>
-              <th style={{width:"56px",padding:"4px",fontSize:"10px",color:"#9ca3af",textAlign:"left",fontWeight:"900",textTransform:"uppercase"}}>TIME</th>
-              {weekDates.map(d=>{const dd=new Date(d+"T12:00:00");const isToday=d===todaySydney();return<th key={d} style={{padding:"4px",textAlign:"center",backgroundColor:isToday?"#111":"#f3f4f6",color:isToday?"#fff":"#374151",borderRadius:"6px",fontSize:"11px",fontWeight:"900",textTransform:"uppercase"}}>{dd.toLocaleDateString("en-AU",{weekday:"short"})}<br/><span style={{fontSize:"10px"}}>{dd.toLocaleDateString("en-AU",{day:"numeric",month:"short"})}</span></th>;})}
-            </tr>
-          </thead>
-          <tbody>
-          {(()=>{
-            return CALENDAR_SLOTS.map(({hour,half,label})=>(
-              <tr key={label}>
-                <td style={{fontSize:"10px",fontWeight:"900",color:half?"#d1d5db":"#6b7280",padding:"2px 4px",verticalAlign:"top",whiteSpace:"nowrap"}}>{label}</td>
-                {weekDates.map(date=>{
-                  const key=`${date}_${hour}_${half?"half":"full"}`;
-                  const slots=vSlotMap[key]||[];
-                  if(slots.length>0){
-                    return(
-                      <td key={date} style={{padding:"2px",verticalAlign:"top",border:"1px solid #e5e7eb",minWidth:"60px"}}>
-                        {slots.map((s,si)=>{
-                          const isMine=!isFDUser||(isFDUser&&!!s.booking?.case_id&&fdCaseIds?.has(s.booking.case_id));
-                          const colors=["#dbeafe","#dcfce7","#fef3c7","#fce7f3","#ede9fe","#ffedd5"];
-                          const bords=["#3b82f6","#16a34a","#d97706","#db2777","#7c3aed","#ea580c"];
-                          const bg=!isMine?"#f3f4f6":s.completed?"#dcfce7":colors[si%colors.length];
-                          const brd=!isMine?"#e5e7eb":s.completed?"#16a34a":bords[si%bords.length];
-                          return(
-                            <div key={si} style={{marginBottom:"2px",padding:"2px 3px",backgroundColor:bg,border:`1.5px solid ${brd}`,borderRadius:"3px",opacity:isMine?1:0.5}}>
-                              {!isMine?<div style={{fontSize:"8px",color:"#9ca3af",fontWeight:"700"}}>BUSY</div>:<>
-                              <div style={{fontSize:"9px",fontWeight:"900",color:"#1f2937",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.label}</div>
-                              <div style={{fontSize:"8px",color:"#6b7280",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.label2}</div>
-                              <div style={{fontSize:"8px",color:"#9ca3af",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.staff}</div>
-                              {s.completed&&<div style={{fontSize:"8px",color:"#16a34a",fontWeight:"900"}}>✓ DONE</div>}
-                              {!readOnly&&<div style={{display:"flex",gap:"1px",marginTop:"1px"}}>
-                                <button onClick={()=>openEdit(s.booking)} style={{flex:1,fontSize:"7px",padding:"1px",background:"#e5e7eb",border:"none",borderRadius:"2px",cursor:"pointer",fontWeight:"700"}}>EDIT</button>
-                                {!s.completed&&<button onClick={()=>setShowCompleteModal(s.booking)} style={{flex:1,fontSize:"7px",padding:"1px",background:"#111",color:"#fff",border:"none",borderRadius:"2px",cursor:"pointer",fontWeight:"700"}}>DONE</button>}
-                              </div>}
-                              </>}
-                            </div>
-                          );
-                        })}
-                      </td>
-                    );
-                  }
-                  return <td key={`${date}_empty`} style={{padding:"2px",backgroundColor:half?"#f9fafb":"#ffffff",border:"1px solid #f3f4f6",cursor:"pointer"}} onClick={()=>{setJobDate(date);setJobTime(label);setShowModal(true);}}><div style={{minHeight:"24px",textAlign:"center",color:"#e5e7eb",fontSize:"11px",fontWeight:"900"}}>+</div></td>;
-                })}
-              </tr>
-            ));
-          })()}
-          </tbody>
-        </table>
-      </div>
+      {(()=>{
+        const columns=weekDates.map(d=>{const dd=new Date(d+"T12:00:00");const isToday=d===todaySydney();return{key:d,
+          head:<>{dd.toLocaleDateString("en-AU",{weekday:"short"})}<br/>{dd.getDate()} {dd.toLocaleDateString("en-AU",{month:"short"})}</>,
+          headStyle:{padding:"4px",textAlign:"center",backgroundColor:isToday?"#111":"#f3f4f6",color:isToday?"#fff":"#374151",borderRadius:"6px",fontSize:"11px",fontWeight:900,textTransform:"uppercase",margin:"0 1px 2px"},
+          bg:"#ffffff",bgHalf:"#f9fafb",onCellClick:readOnly?null:(label=>{setJobDate(d);setJobTime(label);setShowModal(true);})};});
+        const colors=["#dbeafe","#dcfce7","#fef3c7","#fce7f3","#ede9fe","#ffedd5"],bords=["#3b82f6","#16a34a","#d97706","#db2777","#7c3aed","#ea580c"];
+        const events=(vehicleBookings||[]).filter(b=>weekDates.includes(b.date)).map((b,bi)=>{
+          const isMine=!isFDUser||(!!b.case_id&&fdCaseIds?.has(b.case_id));
+          const start=slotIndex(b.time),len=Math.max(1,Math.ceil((Number(b.hours)||1)*2));
+          const endM=8*60+(start+len)*30,end=`${String(Math.floor(endM/60)).padStart(2,"0")}:${String(endM%60).padStart(2,"0")}`;
+          return{col:b.date,start,len,style:{backgroundColor:!isMine?"#f3f4f6":b.completed?"#dcfce7":colors[bi%colors.length],border:`1.5px solid ${!isMine?"#e5e7eb":b.completed?"#16a34a":bords[bi%bords.length]}`,opacity:isMine?1:0.5},
+            render:()=>!isMine?<div style={{fontSize:"8px",color:"#9ca3af",fontWeight:700}}>BUSY</div>:<>
+              <div style={{fontSize:"9px",fontWeight:900,color:"#1f2937",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{b.job_type}</div>
+              <div style={{fontSize:"8px",color:"#374151",fontWeight:700}}>{b.time||"08:00"}–{end}</div>
+              <div style={{fontSize:"8px",color:"#6b7280",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{b.case_label||"TBC"}</div>
+              <div style={{fontSize:"8px",color:"#9ca3af",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{(b.staff||[]).join(", ")}</div>
+              {b.completed&&<div style={{fontSize:"8px",color:"#16a34a",fontWeight:900}}>✓ DONE</div>}
+              {!readOnly&&<div style={{display:"flex",gap:"1px",marginTop:"1px"}}>
+                <button onClick={()=>openEdit(b)} style={{flex:1,fontSize:"7px",padding:"1px",background:"#e5e7eb",border:"none",borderRadius:"2px",cursor:"pointer",fontWeight:700}}>EDIT</button>
+                {!b.completed&&<button onClick={()=>setShowCompleteModal(b)} style={{flex:1,fontSize:"7px",padding:"1px",background:"#111",color:"#fff",border:"none",borderRadius:"2px",cursor:"pointer",fontWeight:700}}>DONE</button>}
+              </div>}</>};});
+        return <WeekTimeGrid columns={columns} events={events} rowH={30} timeW={56}/>;
+      })()}
 
       {showModal&&(
         <div style={{position:"fixed",inset:0,zIndex:9999,background:"rgba(0,0,0,0.6)",display:"flex",alignItems:"flex-start",justifyContent:"center",padding:"20px",overflowY:"auto"}}>
