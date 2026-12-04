@@ -4418,6 +4418,24 @@ function StaffBriefView({user,cases,onBack}){
     }catch(e){setB(briefFromNote(c,{},user));setSaved("");}
     setBusy(false);
   }
+  // Saved staff for this funeral home — shown as tap-to-add buttons
+  const teamKey="brief_team_"+fh;
+  const [team,setTeam]=useState([]),[editTeam,setEditTeam]=useState(false);
+  useEffect(()=>{setTeam([]);sb(`app_settings?key=eq.${teamKey}&select=value`).then(r=>{try{setTeam(r?.length?JSON.parse(r[0].value):[]);}catch(e){}}).catch(()=>{});},[fh]);
+  async function storeTeam(t2){setTeam(t2);try{await sb(`app_settings?on_conflict=key`,{method:"POST",body:JSON.stringify({key:teamKey,value:JSON.stringify(t2),updated_at:new Date().toISOString()}),prefer:"resolution=merge-duplicates,return=representation"});}catch(e){}}
+  const norm=s=>String(s||"").trim().toLowerCase();
+  function toggleTeam(m){
+    const on=(b.staffList||[]).find(x=>norm(x.name)===norm(m.name));
+    if(on){const rsp=(b.responses||{})[on.id]||{};if(((b.sent||{})[on.id]||rsp.confirmedAt)&&!window.confirm(`Take ${on.name} off this brief? They've already been sent it.`))return;set("staffList",b.staffList.filter(x=>x!==on));}
+    else set("staffList",[...(b.staffList||[]).filter(x=>x.name||x.contact),{id:Math.random().toString(36).slice(2,9),name:m.name,contact:m.contact||""}]);
+  }
+  function learnTeam(sl){
+    let t2=[...team],ch=false;
+    (sl||[]).filter(x=>String(x.name||"").trim()).forEach(x=>{const i=t2.findIndex(m=>norm(m.name)===norm(x.name));
+      if(i<0){t2.push({name:x.name.trim(),contact:String(x.contact||"").trim()});ch=true;}
+      else if(String(x.contact||"").trim()&&t2[i].contact!==String(x.contact).trim()){t2[i]={...t2[i],contact:String(x.contact).trim()};ch=true;}});
+    if(ch)storeTeam(t2.sort((a,b2)=>a.name.localeCompare(b2.name)));
+  }
   async function refill(){if(!window.confirm("Refill from the latest 2nd Note? Anything you typed here will be replaced."))return;const n=await sb(`second_notes?select=answers&case_id=eq.${sel.id}&order=submitted_at.desc&limit=1`);setB(briefFromNote(sel,n?.[0]?.answers,user));setSaved("Refilled from the 2nd Note");}
   // Staff confirmations are written by staff from their link, so always keep the latest ones when saving
   async function latestResponses(){try{const r=await sb(`app_settings?key=eq.${briefKey(sel.id)}&select=value`);return r?.length?(JSON.parse(r[0].value).responses||{}):{};}catch(e){return b.responses||{};}}
@@ -4426,7 +4444,7 @@ function StaffBriefView({user,cases,onBack}){
     const resp=await latestResponses();
     const token=b.token||Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,6);
     const nb={...b,responses:{...(b.responses||{}),...resp},token,fhName,caseRef:sel.caseRef,replyTo:b.replyTo||(getFHContacts(fh)||[])[0]||"",link:(b.staffList||[]).length?`${location.origin}/?brief=${sel.id}.${token}`:""};
-    setB(nb);
+    setB(nb);learnTeam(nb.staffList);
     await sb(`app_settings?on_conflict=key`,{method:"POST",body:JSON.stringify({key:briefKey(sel.id),value:JSON.stringify(nb),updated_at:new Date().toISOString()}),prefer:"resolution=merge-duplicates,return=representation"});
     setSaved("✓ Saved "+new Date().toLocaleTimeString("en-AU",{hour:"numeric",minute:"2-digit"}));setHave(h=>({...h,[briefKey(sel.id)]:new Date().toISOString()}));
     if(!quiet)logActivity(user,"📣 STAFF BRIEF SAVED",b.deceased,sel.caseRef,sel.id);
@@ -4520,6 +4538,15 @@ function StaffBriefView({user,cases,onBack}){
       </div>
       <div className={card}>{H("General comments")}<textarea className={inp+" min-h-[90px]"} value={b.comments||""} onChange={e=>set("comments",e.target.value)}/></div>
       <div className={card}>{H("Staff required — they confirm from a link, no replies needed")}
+        {team.length>0&&<div className="mb-3">
+          <div className="flex items-center justify-between mb-1.5"><span className="text-[11px] font-black uppercase text-gray-500">Tap to add / remove</span><button type="button" onClick={()=>setEditTeam(v=>!v)} className="text-[11px] font-black underline text-gray-500">{editTeam?"Done":"Edit list"}</button></div>
+          <div className="flex flex-wrap gap-2">{team.map(m=>{const on=(b.staffList||[]).some(x=>norm(x.name)===norm(m.name));return(
+            <span key={m.name} className="inline-flex items-stretch">
+              <button type="button" disabled={editTeam} onClick={()=>toggleTeam(m)} title={m.contact} className={"px-3.5 py-2 rounded-xl border-2 text-sm font-black "+(on?"bg-gray-900 border-gray-900 text-white":"bg-white border-gray-300 text-gray-800 hover:border-gray-900")+(editTeam?" rounded-r-none":"")}>{on?"✓ ":"+ "}{m.name}{!/@/.test(m.contact||"")&&<span className={"ml-1 text-[10px] "+(on?"text-gray-300":"text-gray-400")}>📱</span>}</button>
+              {editTeam&&<button type="button" onClick={()=>{if(window.confirm(`Remove ${m.name} from your saved staff?`))storeTeam(team.filter(x=>x!==m));}} className="px-2 rounded-r-xl border-2 border-l-0 border-red-300 bg-red-50 text-red-700 font-black">✕</button>}
+            </span>);})}</div>
+          <p className="text-[11px] text-gray-400 mt-1.5">📱 = no email saved (text them the link). New people you type below are saved here when you save or send.</p>
+        </div>}
         <div className="space-y-2">{(b.staffList||[]).map((x,i)=>{const rsp=(b.responses||{})[x.id]||{};const st=rsp.declinedAt?["✗ Can't make it","bg-red-100 text-red-800"]:rsp.confirmedAt?["✓ Read & confirmed","bg-green-100 text-green-800"]:rsp.readAt?["👀 Opened, not confirmed","bg-amber-100 text-amber-800"]:[(b.sent||{})[x.id]?"✉ Sent "+new Date(b.sent[x.id]).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})+" · not opened":"Not sent / not opened","bg-gray-100 text-gray-500"];return(
           <div key={x.id} className="grid grid-cols-12 gap-2 items-center">
             <input className={inp+" col-span-6 sm:col-span-3"} placeholder="Name" value={x.name} onChange={e=>set("staffList",b.staffList.map((y,j)=>j===i?{...y,name:e.target.value}:y))}/>
