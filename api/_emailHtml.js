@@ -1,6 +1,6 @@
 // Turns the app's plain-text emails into a branded HTML email (the plain text is still sent alongside).
 // Headings = lines in CAPITALS, "Label: value" = table rows, links = buttons, ⚠️ lines = warning box.
-const SITE = "https://mss-deploy.vercel.app";
+const SITE = process.env.APP_URL || "https://mss-deploy.vercel.app";
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const FONT = "font-family:Arial,Helvetica,sans-serif;";
 const isHeading = l => l.length > 3 && l.length < 70 && /[A-Z]/.test(l) && l === l.toUpperCase() && !/^https?:/i.test(l) && !/:\s*\S/.test(l);

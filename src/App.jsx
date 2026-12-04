@@ -4353,10 +4353,12 @@ function briefText(b,fhName){
 // Public page staff open from the brief link: read it, tap your name, confirm (no login)
 export function BriefPage({param}){
   const [caseId,token]=String(param||"").split(".");
-  const [b,setB]=useState(null),[err,setErr]=useState(""),[me,setMe]=useState(()=>{try{return localStorage.getItem("brief_me_"+caseId)||"";}catch(e){return "";}});
+  const meParam=new URLSearchParams(location.search).get("me")||"";
+  const [b,setB]=useState(null),[err,setErr]=useState(""),[me,setMe]=useState(()=>{if(meParam)return meParam;try{return localStorage.getItem("brief_me_"+caseId)||"";}catch(e){return "";}});
   const [note,setNote]=useState(""),[busy,setBusy]=useState(false);
   const load=()=>sb(`app_settings?key=eq.${briefKey(caseId)}&select=value`).then(r=>{const v=r?.length?JSON.parse(r[0].value):null;if(!v||v.token!==token){setErr("This link isn't valid any more. Please ask your funeral director for the latest brief.");return;}setB(v);}).catch(()=>setErr("Couldn't load the brief. Check your connection and try again."));
   useEffect(()=>{load();},[]);
+  useEffect(()=>{if(b&&meParam&&(b.staffList||[]).some(x=>x.id===meParam)){try{localStorage.setItem("brief_me_"+caseId,meParam);}catch(e){}if(!((b.responses||{})[meParam]||{}).readAt)respond(meParam,{readAt:new Date().toISOString()});}},[!!b]);
   async function respond(id,patch){
     setBusy(true);
     try{
@@ -4423,7 +4425,7 @@ function StaffBriefView({user,cases,onBack}){
   async function save(quiet){
     const resp=await latestResponses();
     const token=b.token||Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,6);
-    const nb={...b,responses:{...(b.responses||{}),...resp},token,fhName,caseRef:sel.caseRef,link:(b.staffList||[]).length?`${location.origin}/?brief=${sel.id}.${token}`:""};
+    const nb={...b,responses:{...(b.responses||{}),...resp},token,fhName,caseRef:sel.caseRef,replyTo:b.replyTo||(getFHContacts(fh)||[])[0]||"",link:(b.staffList||[]).length?`${location.origin}/?brief=${sel.id}.${token}`:""};
     setB(nb);
     await sb(`app_settings?on_conflict=key`,{method:"POST",body:JSON.stringify({key:briefKey(sel.id),value:JSON.stringify(nb),updated_at:new Date().toISOString()}),prefer:"resolution=merge-duplicates,return=representation"});
     setSaved("✓ Saved "+new Date().toLocaleTimeString("en-AU",{hour:"numeric",minute:"2-digit"}));setHave(h=>({...h,[briefKey(sel.id)]:new Date().toISOString()}));
@@ -4442,6 +4444,23 @@ function StaffBriefView({user,cases,onBack}){
   async function mail(){const nb=await save(true);location.href=`mailto:?bcc=${encodeURIComponent(toList(nb))}&subject=${encodeURIComponent(subj())}&body=${encodeURIComponent(briefText(nb,fhName))}`;}
   async function sms(){const nb=await save(true);const nums=(nb.staffList||[]).map(x=>String(x.contact||"").replace(/[^\d+]/g,"")).filter(v=>v.length>=8);
     location.href=`sms:${nums.join(",")}${/iPhone|iPad|Mac/.test(navigator.userAgent)?"&":"?"}body=${encodeURIComponent(`Staff brief: the late ${nb.deceased}, ${longDate(nb.date)}. Please read and confirm here: ${nb.link}`)}`;}
+  async function sendSystem(onlyIds){
+    const nb=await save(true);
+    const withEmail=(nb.staffList||[]).filter(x=>/@/.test(x.contact||"")&&(!onlyIds||onlyIds.includes(x.id)));
+    const noEmail=(nb.staffList||[]).filter(x=>x.name&&!/@/.test(x.contact||""));
+    if(!withEmail.length)return alert("Add an email address for at least one staff member.");
+    if(!window.confirm(`Email the brief to ${withEmail.map(x=>x.name||x.contact).join(", ")}?${noEmail.length&&!onlyIds?`\n\nNo email for ${noEmail.map(x=>x.name).join(", ")} — text them the link instead.`:""}`))return;
+    setBusy(true);
+    try{
+      const rr=await fetch("/api/send-brief",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({caseId:sel.id,token:nb.token,subject:subj(),html:briefHtml(nb,fhName),only:onlyIds||null})});
+      const j=await rr.json().catch(()=>({}));if(!rr.ok)throw new Error(j.error||"Send failed");
+      const at=new Date().toISOString();const nb2={...nb,sent:{...(nb.sent||{}),...Object.fromEntries((j.sent||[]).map(id=>[id,at]))}};
+      setB(nb2);await sb(`app_settings?on_conflict=key`,{method:"POST",body:JSON.stringify({key:briefKey(sel.id),value:JSON.stringify({...nb2,responses:{...(nb2.responses||{}),...(await latestResponses())}}),updated_at:at}),prefer:"resolution=merge-duplicates,return=representation"});
+      logActivity(user,"📣 STAFF BRIEF SENT",`${b.deceased} → ${withEmail.map(x=>x.name).join(", ")}`,sel.caseRef,sel.id);
+      alert(`✓ Sent to ${(j.sent||[]).length} staff.`);
+    }catch(e){alert("Couldn't send: "+(e.message||e));}
+    setBusy(false);
+  }
   async function copyLink(){const nb=await save(true);navigator.clipboard?.writeText(nb.link).then(()=>alert("✓ Link copied. Send it to your staff in any way you like."),()=>window.prompt("Copy this link:",nb.link));}
   async function word(){const b=await save(true);const html=`<html><head><meta charset="utf-8"><title>${subj()}</title></head><body>${briefHtml(b,fhName)}</body></html>`;const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿",html],{type:"application/msword"}));a.download=`Staff Brief - ${b.deceased}.doc`;a.click();}
   async function print(){const b=await save(true);const w=window.open("","_blank");if(!w)return alert("Allow pop-ups to print.");w.document.write(`<html><head><meta charset="utf-8"><title>${subj()}</title><style>@page{margin:14mm}</style></head><body>${briefHtml(b,fhName)}<script>onload=()=>setTimeout(()=>print(),300)<\/script></body></html>`);w.document.close();}
@@ -4501,12 +4520,13 @@ function StaffBriefView({user,cases,onBack}){
       </div>
       <div className={card}>{H("General comments")}<textarea className={inp+" min-h-[90px]"} value={b.comments||""} onChange={e=>set("comments",e.target.value)}/></div>
       <div className={card}>{H("Staff required — they confirm from a link, no replies needed")}
-        <div className="space-y-2">{(b.staffList||[]).map((x,i)=>{const rsp=(b.responses||{})[x.id]||{};const st=rsp.declinedAt?["✗ Can't make it","bg-red-100 text-red-800"]:rsp.confirmedAt?["✓ Read & confirmed","bg-green-100 text-green-800"]:rsp.readAt?["👀 Opened, not confirmed","bg-amber-100 text-amber-800"]:["Not opened yet","bg-gray-100 text-gray-500"];return(
+        <div className="space-y-2">{(b.staffList||[]).map((x,i)=>{const rsp=(b.responses||{})[x.id]||{};const st=rsp.declinedAt?["✗ Can't make it","bg-red-100 text-red-800"]:rsp.confirmedAt?["✓ Read & confirmed","bg-green-100 text-green-800"]:rsp.readAt?["👀 Opened, not confirmed","bg-amber-100 text-amber-800"]:[(b.sent||{})[x.id]?"✉ Sent "+new Date(b.sent[x.id]).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})+" · not opened":"Not sent / not opened","bg-gray-100 text-gray-500"];return(
           <div key={x.id} className="grid grid-cols-12 gap-2 items-center">
             <input className={inp+" col-span-6 sm:col-span-3"} placeholder="Name" value={x.name} onChange={e=>set("staffList",b.staffList.map((y,j)=>j===i?{...y,name:e.target.value}:y))}/>
             <input className={inp+" col-span-6 sm:col-span-3"} placeholder="Mobile or email" value={x.contact||""} onChange={e=>set("staffList",b.staffList.map((y,j)=>j===i?{...y,contact:e.target.value}:y))}/>
             <span className={"col-span-10 sm:col-span-5 text-xs font-black px-2 py-1.5 rounded-lg "+st[1]}>{st[0]}{(rsp.confirmedAt||rsp.declinedAt)?" · "+new Date(rsp.confirmedAt||rsp.declinedAt).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}):""}{rsp.note?` · "${rsp.note}"`:""}</span>
             <button type="button" onClick={()=>set("staffList",b.staffList.filter((y,j)=>j!==i))} className="col-span-2 sm:col-span-1 text-gray-400 font-black">✕</button>
+            {(b.sent||{})[x.id]&&!rsp.confirmedAt&&!rsp.declinedAt&&/@/.test(x.contact||"")&&<button type="button" onClick={()=>sendSystem([x.id])} className="col-span-12 sm:col-start-7 sm:col-span-5 text-left text-[11px] font-black underline text-gray-600">✉ Resend to {x.name||"them"}</button>}
           </div>);})}</div>
         <button type="button" onClick={()=>set("staffList",[...(b.staffList||[]),{id:Math.random().toString(36).slice(2,9),name:"",contact:""}])} className="mt-3 px-4 py-2 rounded-xl border-2 border-gray-900 text-xs font-black uppercase">+ Add staff member</button>
         {(b.staffList||[]).length>0&&<div className="mt-3 flex flex-wrap items-center gap-2">
@@ -4518,6 +4538,8 @@ function StaffBriefView({user,cases,onBack}){
       </div>
       <div className={card}>{H("Send")}
         <div className="grid sm:grid-cols-2 gap-3">{F("Other emails (optional — staff emails above are added)","to","name@…, name@…",undefined)}{F("Kind regards (your name)","signOff",undefined,undefined)}</div>
+        <button onClick={()=>sendSystem()} disabled={busy||!(b.staffList||[]).some(x=>/@/.test(x.contact||""))} className="w-full mt-4 py-3.5 rounded-xl bg-green-700 text-white text-sm font-black uppercase disabled:opacity-40">📧 Email the brief to staff (from Lumière)</button>
+        <p className="text-[11px] text-gray-500 mt-1">Sent from Lumière in the branded layout, each person with their own confirm button. Replies go to {b.replyTo||(getFHContacts(fh)||[])[0]||"your funeral home"}.</p>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mt-4">
           <button onClick={()=>save()} className="py-3 rounded-xl bg-gray-900 text-white text-xs font-black uppercase">💾 Save</button>
           <button onClick={copyEmail} className="py-3 rounded-xl border-2 border-gray-900 text-xs font-black uppercase">📋 Copy for email</button>
