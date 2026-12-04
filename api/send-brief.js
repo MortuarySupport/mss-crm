@@ -46,9 +46,16 @@ export default async function handler(req, res) {
 
   const batch = staff.map(x => {
     const mine = link ? `${link}&me=${encodeURIComponent(x.id)}` : "";
-    const body = (mine ? html.split(link).join(mine) : html).replace(/<p>Hi everyone<\/p>/, `<p>Hi ${String(x.name || "everyone").replace(/[<>&"]/g, "")}</p>`);
+    const base = x.cc ? html.replace(/<p style="margin:16px 0"><a href="[^"]*"[^>]*>✓ Read &amp; confirm here<\/a><\/p><p>Please tap the button above[\s\S]*?<\/p>/, '<p style="margin:16px 0;padding:10px 14px;background:#eff6ff;border-radius:8px;color:#1e3a8a"><b>For your information only</b> — you\'ve been CC\'d on this brief. No need to confirm or reply.</p>') : html;
+    const body = (mine && !x.cc ? base.split(link).join(mine) : base).replace(/<p>Hi everyone<\/p>/, `<p>Hi ${String(x.name || "everyone").replace(/[<>&"]/g, "")}</p>`);
     return { from: fromFH, to: [String(x.contact).trim()], reply_to: replyTo, subject, html: brandWrap(body, subject, fh, replyTo) };
   });
+  // Author's copy (to the reply-to address) on a full send, unless they're already on the list
+  if (!Array.isArray(only) && !staff.some(x => String(x.contact).trim().toLowerCase() === replyTo.toLowerCase())) {
+    const own = html.replace(/<p style="margin:16px 0"><a href="[^"]*"[^>]*>✓ Read &amp; confirm here<\/a><\/p><p>Please tap the button above[\s\S]*?<\/p>/, `<p style="margin:16px 0;padding:10px 14px;background:#f0fdf4;border-radius:8px;color:#14532d"><b>Your copy</b> — sent to ${staff.map(x => String(x.name || x.contact).replace(/[<>&"]/g, "")).join(", ")}. Track who has confirmed in Lumière → Staff Brief.</p>`)
+      .replace(/<p>Hi everyone<\/p>/, "<p>Hi " + (who.split(" ")[0] || "there") + "</p>");
+    batch.push({ from: fromFH, to: [replyTo], reply_to: replyTo, subject: "Your copy: " + subject, html: brandWrap(own, subject, fh, replyTo) });
+  }
   const s = await fetch("https://api.resend.com/emails/batch", { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify(batch) });
   if (!s.ok) return res.status(502).json({ error: "Send failed", detail: (await s.text()).slice(0, 300) });
   return res.status(200).json({ ok: true, sent: staff.map(x => x.id) });

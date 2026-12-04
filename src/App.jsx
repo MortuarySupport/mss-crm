@@ -4382,7 +4382,7 @@ export function BriefPage({param}){
       <div className="bg-white border-2 border-gray-900 rounded-2xl p-4 mb-4">
         {!person?<>
           <p className="font-black text-gray-900 mb-2">Who are you?</p>
-          <div className="grid grid-cols-2 gap-2">{(b.staffList||[]).filter(x=>x.name).map(x=><button key={x.id} onClick={()=>pick(x.id)} className="py-3 rounded-xl border-2 border-gray-300 font-black text-sm hover:border-gray-900">{x.name}</button>)}</div>
+          <div className="grid grid-cols-2 gap-2">{(b.staffList||[]).filter(x=>x.name&&!x.cc).map(x=><button key={x.id} onClick={()=>pick(x.id)} className="py-3 rounded-xl border-2 border-gray-300 font-black text-sm hover:border-gray-900">{x.name}</button>)}</div>
           <p className="text-xs text-gray-500 mt-2">Not listed? Call your funeral director.</p></>
         :<>
           <p className="font-black text-gray-900">Hi {person.name}</p>
@@ -4414,7 +4414,7 @@ function StaffBriefView({user,cases,onBack}){
   const replyOf=x=>x?.replyPick||autoReply(x?.signOff);
   const list=cases.filter(c=>c.funeralHomeId===fh&&c.status!=="deleted"&&c.status!=="part"&&(!c.checkedOut||(Date.now()-new Date(c.checkout?.checkedOutAt||0))<14*864e5))
     .sort((x,y)=>(x.lastName||"").localeCompare(y.lastName||""));
-  useEffect(()=>{if(!list.length)return;sb(`app_settings?select=key,value,updated_at&key=in.(${list.map(c=>briefKey(c.id)).join(",")})`).then(r=>setHave(Object.fromEntries((r||[]).map(x=>{let v={};try{v=JSON.parse(x.value)||{};}catch(e){}return [x.key,{at:x.updated_at,staff:(v.staffList||[]).filter(s=>s.name),resp:v.responses||{}}];})))).catch(()=>{});},[fh,cases.length,sel]);
+  useEffect(()=>{if(!list.length)return;sb(`app_settings?select=key,value,updated_at&key=in.(${list.map(c=>briefKey(c.id)).join(",")})`).then(r=>setHave(Object.fromEntries((r||[]).map(x=>{let v={};try{v=JSON.parse(x.value)||{};}catch(e){}return [x.key,{at:x.updated_at,staff:(v.staffList||[]).filter(s=>s.name&&!s.cc),resp:v.responses||{}}];})))).catch(()=>{});},[fh,cases.length,sel]);
   async function open(c){
     setBusy(true);setSel(c);
     try{
@@ -4452,7 +4452,7 @@ function StaffBriefView({user,cases,onBack}){
     const nb={...b,responses:{...(b.responses||{}),...resp},token,fhName,caseRef:sel.caseRef,replyTo:replyOf(b),link:(b.staffList||[]).length?`${location.origin}/?brief=${sel.id}.${token}`:""};
     setB(nb);learnTeam(nb.staffList);
     await sb(`app_settings?on_conflict=key`,{method:"POST",body:JSON.stringify({key:briefKey(sel.id),value:JSON.stringify(nb),updated_at:new Date().toISOString()}),prefer:"resolution=merge-duplicates,return=representation"});
-    setSaved("✓ Saved "+new Date().toLocaleTimeString("en-AU",{hour:"numeric",minute:"2-digit"}));setHave(h=>({...h,[briefKey(sel.id)]:{at:new Date().toISOString(),staff:(nb.staffList||[]).filter(s=>s.name),resp:nb.responses||{}}}));
+    setSaved("✓ Saved "+new Date().toLocaleTimeString("en-AU",{hour:"numeric",minute:"2-digit"}));setHave(h=>({...h,[briefKey(sel.id)]:{at:new Date().toISOString(),staff:(nb.staffList||[]).filter(s=>s.name&&!s.cc),resp:nb.responses||{}}}));
     if(!quiet)logActivity(user,"📣 STAFF BRIEF SAVED",b.deceased,sel.caseRef,sel.id);
     return nb;
   }
@@ -4553,17 +4553,18 @@ function StaffBriefView({user,cases,onBack}){
             </span>);})}</div>
           <p className="text-[11px] text-gray-400 mt-1.5">📱 = no email saved (text them the link). New people you type below are saved here when you save or send.</p>
         </div>}
-        <div className="space-y-2">{(b.staffList||[]).map((x,i)=>{const rsp=(b.responses||{})[x.id]||{};const st=rsp.declinedAt?["✗ Can't make it","bg-red-100 text-red-800"]:rsp.confirmedAt?["✓ Read & confirmed","bg-green-100 text-green-800"]:rsp.readAt?["👀 Opened, not confirmed","bg-amber-100 text-amber-800"]:[(b.sent||{})[x.id]?"✉ Sent "+new Date(b.sent[x.id]).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})+" · not opened":"Not sent / not opened","bg-gray-100 text-gray-500"];return(
+        <div className="space-y-2">{(b.staffList||[]).map((x,i)=>{const rsp=(b.responses||{})[x.id]||{};const st=x.cc?[(b.sent||{})[x.id]?"CC · info only · ✉ sent "+new Date(b.sent[x.id]).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}):"CC · info only, no confirm needed","bg-blue-50 text-blue-800"]:rsp.declinedAt?["✗ Can't make it","bg-red-100 text-red-800"]:rsp.confirmedAt?["✓ Read & confirmed","bg-green-100 text-green-800"]:rsp.readAt?["👀 Opened, not confirmed","bg-amber-100 text-amber-800"]:[(b.sent||{})[x.id]?"✉ Sent "+new Date(b.sent[x.id]).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})+" · not opened":"Not sent / not opened","bg-gray-100 text-gray-500"];return(
           <div key={x.id} className="grid grid-cols-12 gap-2 items-center">
             <input className={inp+" col-span-6 sm:col-span-3"} placeholder="Name" value={x.name} onChange={e=>set("staffList",b.staffList.map((y,j)=>j===i?{...y,name:e.target.value}:y))}/>
             <input className={inp+" col-span-6 sm:col-span-3"} placeholder="Mobile or email" value={x.contact||""} onChange={e=>set("staffList",b.staffList.map((y,j)=>j===i?{...y,contact:e.target.value}:y))}/>
-            <span className={"col-span-10 sm:col-span-5 text-xs font-black px-2 py-1.5 rounded-lg "+st[1]}>{st[0]}{(rsp.confirmedAt||rsp.declinedAt)?" · "+new Date(rsp.confirmedAt||rsp.declinedAt).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}):""}{rsp.note?` · "${rsp.note}"`:""}</span>
+            <button type="button" onClick={()=>set("staffList",b.staffList.map((y,j)=>j===i?{...y,cc:!y.cc}:y))} title="CC = for information only, no confirm needed" className={"col-span-3 sm:col-span-1 py-2 rounded-lg border-2 text-[11px] font-black "+(x.cc?"bg-blue-700 border-blue-700 text-white":"border-gray-300 text-gray-500")}>CC</button>
+            <span className={"col-span-7 sm:col-span-4 text-xs font-black px-2 py-1.5 rounded-lg "+st[1]}>{st[0]}{(rsp.confirmedAt||rsp.declinedAt)?" · "+new Date(rsp.confirmedAt||rsp.declinedAt).toLocaleString("en-AU",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}):""}{rsp.note?` · "${rsp.note}"`:""}</span>
             <button type="button" onClick={()=>set("staffList",b.staffList.filter((y,j)=>j!==i))} className="col-span-2 sm:col-span-1 text-gray-400 font-black">✕</button>
-            {(b.sent||{})[x.id]&&!rsp.confirmedAt&&!rsp.declinedAt&&/@/.test(x.contact||"")&&<button type="button" onClick={()=>sendSystem([x.id])} className="col-span-12 sm:col-start-7 sm:col-span-5 text-left text-[11px] font-black underline text-gray-600">✉ Resend to {x.name||"them"}</button>}
+            {!x.cc&&(b.sent||{})[x.id]&&!rsp.confirmedAt&&!rsp.declinedAt&&/@/.test(x.contact||"")&&<button type="button" onClick={()=>sendSystem([x.id])} className="col-span-12 sm:col-start-7 sm:col-span-5 text-left text-[11px] font-black underline text-gray-600">✉ Resend to {x.name||"them"}</button>}
           </div>);})}</div>
         <button type="button" onClick={()=>set("staffList",[...(b.staffList||[]),{id:Math.random().toString(36).slice(2,9),name:"",contact:""}])} className="mt-3 px-4 py-2 rounded-xl border-2 border-gray-900 text-xs font-black uppercase">+ Add staff member</button>
         {(b.staffList||[]).length>0&&<div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="text-sm font-bold">{Object.values(b.responses||{}).filter(x=>x.confirmedAt&&!x.declinedAt).length} of {b.staffList.length} confirmed</span>
+          <span className="text-sm font-bold">{b.staffList.filter(x=>!x.cc&&((b.responses||{})[x.id]||{}).confirmedAt&&!((b.responses||{})[x.id]||{}).declinedAt).length} of {b.staffList.filter(x=>!x.cc).length} confirmed{b.staffList.some(x=>x.cc)?` · ${b.staffList.filter(x=>x.cc).length} CC`:""}</span>
           <button onClick={refreshResponses} className="px-3 py-1.5 rounded-lg border-2 border-gray-300 text-xs font-black uppercase">↻ Refresh</button>
           <button onClick={copyLink} className="px-3 py-1.5 rounded-lg border-2 border-gray-300 text-xs font-black uppercase">🔗 Copy confirm link</button>
           <button onClick={sms} className="px-3 py-1.5 rounded-lg border-2 border-gray-300 text-xs font-black uppercase">💬 Text the link</button></div>}
@@ -4572,7 +4573,7 @@ function StaffBriefView({user,cases,onBack}){
       <div className={card}>{H("Send")}
         <div className="grid sm:grid-cols-2 gap-3">{F("Other emails (optional — staff emails above are added)","to","name@…, name@…",undefined)}{F("Kind regards (your name)","signOff",undefined,undefined)}</div>
         <button onClick={()=>sendSystem()} disabled={busy||!(b.staffList||[]).some(x=>/@/.test(x.contact||""))} className="w-full mt-4 py-3.5 rounded-xl bg-green-700 text-white text-sm font-black uppercase disabled:opacity-40">📧 Email the brief to staff (from Lumière)</button>
-        <p className="text-[11px] text-gray-500 mt-1">Sent from Lumière in the branded layout, each person with their own confirm button. Sent as <b>{b.signOff?b.signOff+" – ":""}{fhName}</b></p>
+        <p className="text-[11px] text-gray-500 mt-1">Sent from Lumière in the branded layout, each person with their own confirm button. Sent as <b>{b.signOff?b.signOff+" – ":""}{fhName}</b>. You get a copy at the reply-to address below.</p>
         <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-[11px] font-black uppercase text-gray-500">Replies go to</span>
           {[...new Set([...brandEmails,replyOf(b)].filter(Boolean))].map(e=><button key={e} type="button" onClick={()=>set("replyPick",e)} className={"px-3 py-1.5 rounded-lg border-2 text-xs font-bold "+(replyOf(b)===e?"bg-gray-900 border-gray-900 text-white":"border-gray-300 text-gray-700")}>{e}</button>)}
           <button type="button" onClick={()=>{const v=window.prompt("Reply-to email",replyOf(b));if(v&&/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v.trim()))set("replyPick",v.trim().toLowerCase());}} className="px-3 py-1.5 rounded-lg border-2 border-dashed border-gray-300 text-xs font-bold text-gray-500">Other…</button>
