@@ -1987,6 +1987,8 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
       const f=formRef.current||{};const u={};
         ["firstName","lastName","dob","dod","sex"].forEach(k=>{if(fl[k]&&!String(f[k]||"").trim()){u[k]=fl[k];}});
         if(u.dob&&u.dob>today()) delete u.dob; if(u.dod&&u.dod>today()) delete u.dod;
+        // Usual address from the MCCD only — used for the Dr Ref "last address" (BO cases don't need a Dr Ref)
+        if(label==="MCCD"&&fl.usualAddress&&!f.lastAddress) setForm(p=>({...p,lastAddress:fl.usualAddress,lastAddressFrom:label}));
         if(label==="Coroners BO"&&!f.transferFrom){u.transferFrom="Coroners";u.transferFromSub=CORONER_OPTIONS.includes(fl.coronerOffice)?fl.coronerOffice:"Sydney";}
         else if(label!=="Coroners BO"&&!f.transferFrom&&(fl.placeType||fl.placeOfDeath)){
           const type=TRANSFER_FROM_OPTIONS.includes(fl.placeType)?fl.placeType:"Other";
@@ -2111,7 +2113,7 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
       checkedInBy:user.name,checkedInRole:checkinRole,
       checkedInAt:new Date().toISOString(),
       status:part?"part":"active",prepStatus:"not-started",step:1,checkedOut:false,
-      prep:{...(completing?.prep||{}),infectious:form.infectious||completing?.prep?.infectious||"",...(form.pacemaker?{pacemaker:true,pacemakerRemoved:completing?.prep?.pacemakerRemoved||"NO"}:{}),...(form.transferTime?{transferTime:form.transferTime}:{}),...(partInfo?{partCheckIn:partInfo}:{})},billable:completing?.billable||{},otherUsed:completing?.otherUsed||{},statusItems:completing?.statusItems||{},
+      prep:{...(completing?.prep||{}),infectious:form.infectious||completing?.prep?.infectious||"",...(form.lastAddress?{lastAddress:form.lastAddress,lastAddressFrom:form.lastAddressFrom||""}:{}),...(form.pacemaker?{pacemaker:true,pacemakerRemoved:completing?.prep?.pacemakerRemoved||"NO"}:{}),...(form.transferTime?{transferTime:form.transferTime}:{}),...(partInfo?{partCheckIn:partInfo}:{})},billable:completing?.billable||{},otherUsed:completing?.otherUsed||{},statusItems:completing?.statusItems||{},
     };
     try {
       if(completing){await updateCase(record.id,caseToDb(record));}

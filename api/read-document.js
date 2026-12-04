@@ -15,7 +15,7 @@ const PROMPT = (label) => `This is a scanned document from New South Wales, Aust
 Staff said it is a ${DOC_NAMES[label]}. First check what it really is, then read the details of the DECEASED person (not the doctor, informant or next of kin).
 
 Reply with ONLY a JSON object, no other text, with exactly these keys:
-{"docType":"","firstName":"","lastName":"","dob":"","dod":"","sex":"","placeOfDeath":"","placeType":"","coronerOffice":""}
+{"docType":"","firstName":"","lastName":"","dob":"","dod":"","sex":"","placeOfDeath":"","placeType":"","coronerOffice":"","usualAddress":""}
 
 Rules:
 - docType: what the document actually is, one of:
@@ -36,6 +36,7 @@ Rules:
 - placeOfDeath: the name of the hospital, nursing home or facility, including the provider name when shown (e.g. "Opal Marsden Park"), or the suburb if it was a private home.
 - placeType: aged-care providers (e.g. Opal, Bupa, Uniting, Anglicare, BaptistCare, Arcare, Regis, Estia) and any "Facility" that is not a hospital = "Nursing Home".
 - placeType: one of "Hospital", "Nursing Home", "Home", "Other", or "".
+- usualAddress: ONLY on an MCCD: the deceased's usual residential address (MCCD Part Two "Usual residential address"). Full address on one line, e.g. "12 Smith Street, Parramatta NSW 2150". Never a hospital, nursing home ward, doctor, informant or next-of-kin address unless it is shown as the deceased's usual residence. "" if not shown or on any other document.
 - coronerOffice: only for a Coroner's document, which Coroner's court or office issued it: "Sydney" (including Lidcombe), "Newcastle", "Wollongong", "Canberra", or "".`;
 
 export const config = { maxDuration: 30 };
@@ -103,6 +104,7 @@ export default async function handler(req, res) {
         placeOfDeath: s(f.placeOfDeath),
         placeType: ["Hospital", "Nursing Home", "Home", "Other"].includes(s(f.placeType)) ? s(f.placeType) : "",
         coronerOffice: ["Sydney", "Newcastle", "Wollongong", "Canberra"].includes(s(f.coronerOffice)) ? s(f.coronerOffice) : "",
+        usualAddress: (s(f.docType) || label) === "MCCD" ? (typeof f.usualAddress === "string" ? f.usualAddress.trim().slice(0, 200) : "") : "",
       },
     });
   } catch (e) {

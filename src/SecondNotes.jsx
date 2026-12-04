@@ -493,7 +493,7 @@ function DrRefCard({ answers, setA, files, setFiles, caseDocs, error, pubUrl, on
             {f && <button type="button" onClick={() => setFiles(v => { const n = { ...v }; delete n[dd.key]; return n; })} className="text-xs underline text-gray-500">Remove</button>}
           </div>); })}
         <label className="block text-sm font-bold">Last address of deceased *
-          <input value={answers._drAddr || ""} onChange={e => setA("_drAddr", e.target.value)} placeholder="As on the Application for Cremation — goes on the Cremation Permit" className={"mt-1 w-full px-3 py-2.5 border-2 rounded-xl font-normal " + (error && !String(answers._drAddr || "").trim() ? "border-red-400" : "border-gray-200")} /></label>
+          <input value={answers._drAddr || ""} onChange={e => setA("_drAddr", e.target.value)} placeholder="As on the Application for Cremation — goes on the Cremation Permit (filled in from the MCCD when we have it — please check)" className={"mt-1 w-full px-3 py-2.5 border-2 rounded-xl font-normal " + (error && !String(answers._drAddr || "").trim() ? "border-red-400" : "border-gray-200")} /></label>
         <div className="text-sm font-bold">Did the deceased leave a written direction about the method of cremation? *
           <div className="flex gap-2 mt-1">{["Yes", "No"].map(v => <button key={v} type="button" onClick={() => setA("_drDir", v)} className={"px-4 py-2 rounded-xl border-2 text-sm font-black " + (answers._drDir === v ? "bg-gray-900 text-white border-gray-900" : error && !answers._drDir ? "border-red-400 text-gray-600" : "border-gray-300 text-gray-600")}>{v}</button>)}</div>
           {answers._drDir === "Yes" && <textarea value={answers._drDirText || ""} onChange={e => setA("_drDirText", e.target.value)} placeholder="The direction/s (as on the Application for Cremation)" className="mt-2 w-full h-20 px-3 py-2 border-2 border-gray-200 rounded-xl font-normal" />}</div>
@@ -658,7 +658,7 @@ export default function SecondNotes({ user, cases, onUpdateCase, onBack, api }) 
     const c = cases.find(x => x.id === id);
     if (c) {
       const age = calcAge(c.dob, c.dod);
-      setAnswers(a => ({ ...a, firstName: c.firstName || "", lastName: c.lastName || "", dod: c.dod || "", dob: c.dob || "", age, ...(hasBO(c) ? { drRef: "No", _drreq: false } : {}) }));
+      setAnswers(a => ({ ...a, firstName: c.firstName || "", lastName: c.lastName || "", dod: c.dod || "", dob: c.dob || "", age, ...(!String(a._drAddr || "").trim() && c.prep?.lastAddress ? { _drAddr: c.prep.lastAddress } : {}), ...(hasBO(c) ? { drRef: "No", _drreq: false } : {}) }));
       // A Dr Ref requested on its own (📄 Dr Ref button) shows here and joins this 2nd Note when it's submitted
       if (!editing) sb(`second_notes?select=answers&case_id=eq.${id}&answers->>_drOnly=eq.true&limit=1`).then(r => { const d = r?.[0]?.answers?._drref; if (d?.token) setAnswers(a => ({ ...a, _drref: d, _drreq: false })); }).catch(() => {});
     }
@@ -1090,7 +1090,7 @@ export function DrRefOnly({ user, cases, onBack, api }) {
     const rows = await sb(`second_notes?select=*&funeral_home_id=eq.${fhId}&limit=500`);
     return rows.find(n => (caseId && n.case_id === caseId) || (normName(n.deceased_name) && normName(n.deceased_name) === normName([ans.firstName, ans.lastName].filter(Boolean).join(" ")))) || null;
   }
-  useEffect(() => { setFiles({}); setPa({}); setErr(""); setSent(""); setFound(null);
+  useEffect(() => { setFiles({}); setPa(c?.prep?.lastAddress ? { _drAddr: c.prep.lastAddress } : {}); setErr(""); setSent(""); setFound(null);
     if (!c) { setCaseDocs([]); return; }
     findRec(c.id, who).then(setFound).catch(() => {});
     fetch(`${SUPABASE_URL}/storage/v1/object/list/${STORAGE_BUCKET}`, { method: "POST", headers: { ...H, "Content-Type": "application/json" }, body: JSON.stringify({ prefix: `${c.id}/`, limit: 100, sortBy: { column: "created_at", order: "desc" } }) })
