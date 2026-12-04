@@ -1038,6 +1038,7 @@ export default function SecondNotes({ user, cases, onUpdateCase, onBack, api }) 
             <p className="text-sm font-black uppercase tracking-wide">{sec.title}</p>
             {sec.na && <button type="button" onClick={() => toggleNA(sec)} className={chip(na)}>{na ? "✓ Not Applicable" : "Not Applicable"}</button>}
           </div>
+          {/pall/i.test(sec.title) && <p className="mb-3 text-xs text-red-900 bg-red-50 border-l-4 border-red-600 rounded-r-lg px-3 py-2"><b>⚠ Manual handling:</b> This job may require lifting and lowering of a coffin manually. Staff and pall-bearers must be capable of doing so — staff confirm this when they accept the Staff Brief.</p>}
           <div className={"space-y-4" + (na ? " opacity-30 pointer-events-none select-none" : "")} aria-disabled={na}>
             {sec.fields.map(f => {
               const v = answers[f.id], err = errors[f.id];

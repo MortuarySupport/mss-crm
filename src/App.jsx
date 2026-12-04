@@ -4328,6 +4328,8 @@ function RequestsView({user,onBack}){
 }
 
 // ─── STAFF BRIEF — the FD's briefing for staff on the day, built from the 2nd Note + case ──────
+// Manual-handling wording — shown on the Staff Brief, the confirm page and the 2nd Note
+const LIFT_NOTICE="This job may require lifting and lowering of a coffin manually. By accepting this job, you are confirming you are capable of doing so.";
 const BRIEF_FHS=["FH13","FH18","FH09","FH11"];
 // Brand name + reply-to email used on Staff Brief emails (sent as the funeral home, not MSS)
 const BRIEF_BRAND={FH13:["Sydney Funerals Co.","info@sydneyfunerals.com"],FH18:["Gold Coast Funerals Co.","info@goldcoastfuneraldirector.com.au"],FH09:["The Highland Funerals Co.","info@highlandfunerals.com.au"],FH11:["Over The Rainbow Funerals Co.","info@overtherainbowfunerals.com.au"]}; // Sydney Funerals Co, Gold Coast, Highland, Over The Rainbow, Funerals By Design
@@ -4360,10 +4362,12 @@ function briefHtml(b,fhName){
   const bring=BRIEF_BRING.filter(([k])=>b.bring?.[k]?.on).map(([k,l])=>row(l+(b.bring[k].detail?` – ${b.bring[k].detail}`:""),b.bring[k].who||"")).join("");
   return `<div style="font-family:Arial,sans-serif;font-size:14px;color:#111">
 <p>Hi everyone</p><p>Thank you for your assistance on the Funeral for the late <b>${e(b.deceased)}</b>.</p>
+${b.link?`<!--CONFIRM--><p style="margin:14px 0 18px"><a href="${b.link}" style="display:inline-block;background:#dc2626;color:#ffffff;padding:13px 22px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:15px">✓ READ &amp; ACCEPT THIS JOB</a></p><!--/CONFIRM-->`:""}
 ${tbl("Ceremony",[row("Date and Day",longDate(b.date)),row("Time of Service",b.serviceTime),row("Ceremony 1 Location",b.c1,mapUrl(b.c1)),b.c2&&row("Ceremony 2 Location",b.c2,mapUrl(b.c2)),row((b.disposal||"Burial or Cremation")+" Location",b.disposalLoc,mapUrl(b.disposalLoc)),b.wake&&row("Wake Location",b.wake,mapUrl(b.wake)),row("Dress Code",b.dress),b.guests&&row("Expected No. Guests",b.guests),row("Hearse",b.hearse),row("Mortuary Pick Up",b.pickup)].filter(Boolean).join(""))}
 ${times?tbl("Key Times",times):""}${roles?tbl("Key Roles",roles):""}${bring?tbl("To Bring",bring):""}
 ${b.comments?tbl("General Comments",`<tr><td colspan="2" style="border:1px solid #999;padding:6px 8px;white-space:pre-wrap">${e(b.comments)}</td></tr>`):""}
-${b.link?`<p style="margin:16px 0"><a href="${b.link}" style="background:#111827;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold">✓ Read &amp; confirm here</a></p><p>Please tap the button above to confirm you've read the brief and you're on the job. <b>No need to reply.</b></p>`:`<p>Please reply to me only to confirm you're all ok.</p>`}<p>Kind regards<br>${e(b.signOff)}${fhName?`<br>${e(fhName)}`:""}</p></div>`;
+<p style="margin:16px 0;padding:10px 14px;background:#fef2f2;border-left:4px solid #dc2626;color:#7f1d1d"><b>⚠ Manual handling:</b> ${e(LIFT_NOTICE)}</p>
+${b.link?`<!--CONFIRM--><p style="margin:16px 0 8px"><a href="${b.link}" style="display:inline-block;background:#dc2626;color:#ffffff;padding:13px 22px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:15px">✓ READ &amp; ACCEPT THIS JOB</a></p><p>Please tap the button to confirm you've read the brief and accept the job, or tell us you can't make it. <b>No need to reply.</b></p><!--/CONFIRM-->`:`<p>Please reply to me only to confirm you're all ok.</p>`}<p>Kind regards<br>${e(b.signOff)}${fhName?`<br>${e(fhName)}`:""}</p></div>`;
 }
 function briefText(b,fhName){
   const L=[`Hi everyone`,``,`Thank you for your assistance on the Funeral for the late ${b.deceased}.`,``,`CEREMONY`,`Date and Day: ${longDate(b.date)}`,`Time of Service: ${b.serviceTime}`,`Ceremony 1 Location: ${b.c1}${b.c1?" ("+mapUrl(b.c1)+")":""}`];
@@ -4374,7 +4378,8 @@ function briefText(b,fhName){
   const ro=(b.roles||[]).filter(r=>r.role&&(r.name||r.mobile));if(ro.length){L.push(``,`KEY ROLES`);ro.forEach(r=>L.push(`${r.role}: ${[r.name,r.mobile].filter(Boolean).join(" · ")}`));}
   const br=BRIEF_BRING.filter(([k])=>b.bring?.[k]?.on);if(br.length){L.push(``,`TO BRING`);br.forEach(([k,l])=>L.push(`- ${l}${b.bring[k].detail?" – "+b.bring[k].detail:""}${b.bring[k].who?" ("+b.bring[k].who+")":""}`));}
   if(b.comments)L.push(``,`GENERAL COMMENTS`,b.comments);
-  if(b.link)L.push(``,`PLEASE CONFIRM: tap this link to confirm you've read the brief and you're on the job (no need to reply):`,b.link);
+  L.push(``,`MANUAL HANDLING: ${LIFT_NOTICE}`);
+  if(b.link)L.push(``,`PLEASE READ & ACCEPT: tap this link to confirm you've read the brief and accept the job (no need to reply):`,b.link);
   else L.push(``,`Please reply to me only to confirm you're all ok.`);
   L.push(``,`Kind regards`,b.signOff||"",fhName||"");
   return L.join("\n");
@@ -4395,6 +4400,7 @@ export function BriefPage({param}){
       v.responses={...(v.responses||{}),[id]:{...((v.responses||{})[id]||{}),...patch}};
       await sb(`app_settings?on_conflict=key`,{method:"POST",body:JSON.stringify({key:briefKey(caseId),value:JSON.stringify(v),updated_at:new Date().toISOString()}),prefer:"resolution=merge-duplicates,return=representation"});
       setB(v);
+      if(patch.confirmedAt||patch.declinedAt)fetch("/api/brief-check?case="+encodeURIComponent(caseId)).catch(()=>{});
     }catch(e){alert(e.message||"Couldn't save. Please try again.");}
     setBusy(false);
   }
@@ -4414,12 +4420,13 @@ export function BriefPage({param}){
         :<>
           <p className="font-black text-gray-900">Hi {person.name}</p>
           {rsp.declinedAt?<p className="mt-2 text-red-700 font-black">✗ You've told {b.signOff||"the FD"} you can't make it.</p>
-          :rsp.confirmedAt?<p className="mt-2 text-green-700 font-black">✓ Thanks — you've confirmed you've read the brief and you're on the job. No need to reply.</p>
+          :rsp.confirmedAt?<p className="mt-2 text-green-700 font-black">✓ Thanks — you've read the brief and accepted the job, including the manual handling above. No need to reply.</p>
           :<>
-            <p className="text-sm text-gray-600 mt-1">Read the brief below, then confirm.</p>
+            <p className="text-sm text-gray-600 mt-1">Read the brief below, then accept.</p>
+            <p className="mt-3 text-sm text-red-900 bg-red-50 border-l-4 border-red-600 rounded-r-lg px-3 py-2"><b>⚠ Manual handling:</b> {LIFT_NOTICE}</p>
             <input className="w-full border-2 border-gray-200 rounded-xl px-3 py-2 text-sm mt-3" placeholder="Note for the FD (optional)" value={note} onChange={e=>setNote(e.target.value)}/>
             <div className="grid grid-cols-3 gap-2 mt-3">
-              <button disabled={busy} onClick={()=>respond(person.id,{confirmedAt:new Date().toISOString(),declinedAt:null,note:note.trim()})} className="col-span-2 py-3.5 rounded-xl bg-green-600 text-white font-black text-sm uppercase disabled:opacity-40">✓ I've read it and I'm confirmed</button>
+              <button disabled={busy} onClick={()=>respond(person.id,{confirmedAt:new Date().toISOString(),declinedAt:null,liftingAccepted:true,note:note.trim()})} className="col-span-2 py-3.5 rounded-xl bg-red-600 text-white font-black text-sm uppercase disabled:opacity-40">✓ I've read it and I accept this job</button>
               <button disabled={busy} onClick={()=>{if(window.confirm("Tell the FD you can't make it?"))respond(person.id,{declinedAt:new Date().toISOString(),confirmedAt:null,note:note.trim()});}} className="py-3.5 rounded-xl border-2 border-red-500 text-red-600 font-black text-xs uppercase disabled:opacity-40">✗ Can't make it</button>
             </div></>}
           {(rsp.confirmedAt||rsp.declinedAt)&&<button onClick={()=>respond(person.id,{confirmedAt:null,declinedAt:null})} className="mt-2 text-xs underline text-gray-500">Change my answer</button>}
@@ -4659,6 +4666,7 @@ function StaffBriefView({user,cases,onBack}){
       </div>
       <div className={card}>{H("General comments")}<textarea className={inp+" min-h-[90px]"} value={b.comments||""} onChange={e=>set("comments",e.target.value)}/></div>
       <div className={card}>{H("Staff required — they confirm from a link, no replies needed")}
+        <p className="text-xs text-red-900 bg-red-50 border-l-4 border-red-600 rounded-r-lg px-3 py-2 mb-3"><b>⚠ Manual handling</b> — every brief tells staff: “{LIFT_NOTICE}” Accepting records that they agreed. Anyone who hasn't answered gets a reminder 24 hours after it's sent, and you're emailed the team's status once everyone has answered.</p>
         {team.length>0&&<div className="mb-3">
           <div className="flex items-center justify-between mb-1.5"><span className="text-[11px] font-black uppercase text-gray-500">Tap to add / remove</span><button type="button" onClick={()=>setEditTeam(v=>!v)} className="text-[11px] font-black underline text-gray-500">{editTeam?"Done":"Edit list"}</button></div>
           <div className="flex flex-wrap gap-2">{team.map(m=>{const on=(b.staffList||[]).some(x=>norm(x.name)===norm(m.name));return(
@@ -4683,7 +4691,7 @@ function StaffBriefView({user,cases,onBack}){
           <button onClick={refreshResponses} className="px-3 py-1.5 rounded-lg border-2 border-gray-300 text-xs font-black uppercase">↻ Refresh</button>
           <button onClick={copyLink} className="px-3 py-1.5 rounded-lg border-2 border-gray-300 text-xs font-black uppercase">🔗 Copy confirm link</button>
           <button onClick={sms} className="px-3 py-1.5 rounded-lg border-2 border-gray-300 text-xs font-black uppercase">💬 Text the link</button></div>}
-        <p className="text-[11px] text-gray-500 mt-2">Everyone gets the same link. They open the brief, tap their name and press <b>✓ I've read it and I'm confirmed</b> (or <b>Can't make it</b>). You see it here.</p>
+        <p className="text-[11px] text-gray-500 mt-2">Everyone gets the same link. They open the brief, tap their name and press <b>✓ I've read it and I accept this job</b> (or <b>Can't make it</b>). You see it here.</p>
       </div>
       <div className={card}>{H("Send")}
         <div className="grid sm:grid-cols-2 gap-3">{F("Other emails (optional — staff emails above are added)","to","name@…, name@…",undefined)}{F("Kind regards (your name)","signOff",undefined,undefined)}</div>
@@ -8597,6 +8605,8 @@ export default function App() {
   const [vehicleBookings,setVehicleBookings]=useState([]);
   const [loading,setLoading]=useState(true);
   const [user,setUser]=useState(null);
+  // Staff Brief reminders / "everyone has answered" emails: checked when staff use Lumière (at most every 20 min per device) and by the daily cron
+  useEffect(()=>{if(!user)return;try{const k="briefcheck_at",last=+localStorage.getItem(k)||0;if(Date.now()-last<20*60*1000)return;localStorage.setItem(k,String(Date.now()));}catch(e){}fetch("/api/brief-check").catch(()=>{});},[user?.role]);
   const coffinRunAt=useRef(0);
   useEffect(()=>{
     if(!(user?.role==="admin"||user?.role==="mss")||!cases.length)return;

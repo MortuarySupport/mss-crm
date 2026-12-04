@@ -8,6 +8,15 @@
   },
   "api/drref.js": {
    "maxDuration": 30
+  },
+  "api/brief-check.js": {
+   "maxDuration": 30
   }
- }
+ },
+ "crons": [
+  {
+   "path": "/api/brief-check",
+   "schedule": "0 21 * * *"
+  }
+ ]
 }
