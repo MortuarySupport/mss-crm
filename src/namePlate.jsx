@@ -181,7 +181,14 @@ export function plateLayout(spec, sets) {
   const nameW = Math.max(0, ...lines.map(l => advance(l.f, l.t, l.sz)));
   // Line 2: born – died dates, or the age ("89 years")
   const d1 = npDate(spec.dob), d2 = npDate(spec.dod), age = npAge(spec.dob, spec.dod);
-  if (sh.dates) { if (spec.dateMode === "age" && age !== "") add(dF, `${age} YEARS`, smSz(sets.dates) * 1.4); else if (d1 || d2) add(dF, d1 && d2 ? `${d1} – ${d2}` : d1 || d2, smSz(sets.dates)); }
+  if (sh.dates) {
+    if (spec.dateMode === "age" && age !== "") add(dF, `${age} YEARS`, smSz(sets.dates) * 1.4);
+    else {
+      if (d1 || d2) add(dF, d1 && d2 ? `${d1} – ${d2}` : d1 || d2, smSz(sets.dates));
+      // "Both": dates, then the age underneath
+      if (spec.dateMode === "both" && age !== "") add(dF, `${age} YEARS`, smSz(sets.dates));
+    }
+  }
   // Message: words wrap onto the next line only when they reach the edge of the plate's engraving area
   const msgs = [spec.message, spec.message2].map(x => String(x || "").trim()).filter(Boolean);
   if (sh.message && msgs.length) {
@@ -331,9 +338,9 @@ export function NamePlateEditor({ value, onChange, person }) {
           <input id="np-native" className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-gray-900" maxLength={60} value={v.nativeName || ""} onChange={e => set({ nativeName: e.target.value })} placeholder="e.g. 王小明 · محمد عبد الله · Γιώργος Παπαδόπουλος" />
           <p className="text-xs text-gray-500 mt-1">Goes under the English name. Copy and paste it if you can't type it.</p></div>; })()}
       {v.show?.dates && <div><span className={lbl}>Dates (in English)</span><div className="flex flex-wrap gap-2">
-        {[["dates", "Date of birth – date of death"], ["age", `Age${npAge(person?.dob, person?.dod) !== "" ? " (" + npAge(person?.dob, person?.dod) + " YEARS)" : ""}`]].map(([k, l]) => { const is = (v.dateMode || "dates") === k;
+        {[["dates", "Date of birth – date of death"], ["age", `Age${npAge(person?.dob, person?.dod) !== "" ? " (" + npAge(person?.dob, person?.dod) + " YEARS)" : ""}`], ["both", "Both — dates, then age underneath"]].map(([k, l]) => { const is = (v.dateMode || "dates") === k;
           return <button key={k} type="button" onClick={() => set({ dateMode: k })} className={chip(is)}><span className="w-4 h-4 rounded-full border-2 border-current flex items-center justify-center">{is ? <span className="w-2 h-2 rounded-full bg-current" /> : null}</span>{l}</button>; })}</div>
-        {v.dateMode === "age" && npAge(person?.dob, person?.dod) === "" && <p className="text-xs text-amber-700 mt-1">The age shows once both the date of birth and date of death are filled in.</p>}</div>}
+        {(v.dateMode === "age" || v.dateMode === "both") && npAge(person?.dob, person?.dod) === "" && <p className="text-xs text-amber-700 mt-1">The age shows once both the date of birth and date of death are filled in.</p>}</div>}
       {v.show?.message && <div>
         <label className={lbl} htmlFor="np-msg">Message line 1 <span className="normal-case font-bold text-gray-400">(any language)</span></label>
         <input id="np-msg" className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-gray-900" maxLength={80} value={v.message || ""} onChange={e => set({ message: e.target.value })} placeholder="e.g. Forever in our hearts" />

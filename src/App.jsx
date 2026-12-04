@@ -1714,7 +1714,7 @@ function plateWording(np, c){
   if(!np) return ""; if(np.none) return "Not required";
   const pl=np.plate; if(!pl) return np.at?"Engraved":"";
   const pe=np.person||c, nm=plateName({...pl,firstName:pe.firstName,lastName:pe.lastName});
-  const parts=[pl.show?.name&&nm&&nm.toUpperCase(),pl.show?.name&&pl.nativeName,pl.show?.dates&&(pl.dateMode==="age"?(npAge(pe.dob,pe.dod)!==""?`${npAge(pe.dob,pe.dod)} YEARS`:""):[npDate(pe.dob),npDate(pe.dod)].filter(Boolean).join(" – ")),pl.show?.message&&pl.message,pl.show?.message&&pl.message2].filter(Boolean);
+  const parts=[pl.show?.name&&nm&&nm.toUpperCase(),pl.show?.name&&pl.nativeName,pl.show?.dates&&(pl.dateMode==="age"?(npAge(pe.dob,pe.dod)!==""?`${npAge(pe.dob,pe.dod)} YEARS`:""):[npDate(pe.dob),npDate(pe.dod)].filter(Boolean).join(" – ")),pl.show?.dates&&pl.dateMode==="both"&&npAge(pe.dob,pe.dod)!==""&&`${npAge(pe.dob,pe.dod)} YEARS`,pl.show?.message&&pl.message,pl.show?.message&&pl.message2].filter(Boolean);
   const kind=[FINISHES[pl.finish]?.label,(PLATES[pl.size]||{}).label].filter(Boolean).join(" ");
   return `${kind?kind+" – ":""}"${parts.join(" · ")}"${np.at?" – engraved":""}`;
 }
