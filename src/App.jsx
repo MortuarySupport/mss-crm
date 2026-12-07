@@ -8574,6 +8574,23 @@ function KioskCheat({k}){const c=KIOSK_CHEAT[k];const th=k==="in"?{bg:"#f0fdf4",
     <div style={{marginTop:"8px",fontSize:"11px",color:"#6b7280",textAlign:"center"}}>Help · 02 8814 5500</div>
   </div>);}
 
+// No-PIN Check In / Check Out: the quick steps stay on screen the whole time.
+// Wide screens: a fixed panel on the left. Smaller screens: a "📋 Steps" button that opens them.
+function KioskGuide({k,children}){
+  const [open,setOpen]=useState(false);
+  return(<div style={{minHeight:"100vh",background:"#f9fafb"}}>
+    <style>{`.kg-side{display:none}.kg-btn{display:flex}@media(min-width:1180px){.kg-side{display:block;position:fixed;left:16px;top:16px;bottom:16px;width:300px;overflow-y:auto;z-index:40}.kg-main{margin-left:316px}.kg-btn{display:none}}`}</style>
+    <div className="kg-side"><KioskCheat k={k}/></div>
+    <div className="kg-main">{children}</div>
+    <button className="kg-btn" onClick={()=>setOpen(true)} style={{position:"fixed",left:"12px",bottom:"12px",zIndex:60,alignItems:"center",gap:"6px",padding:"12px 16px",borderRadius:"14px",border:"none",background:k==="in"?"#15803d":"#b91c1c",color:"#fff",fontWeight:800,fontSize:"14px",letterSpacing:"1px",textTransform:"uppercase",boxShadow:"0 6px 20px rgba(0,0,0,.25)",cursor:"pointer"}}>📋 Steps</button>
+    {open&&<div onClick={()=>setOpen(false)} style={{position:"fixed",inset:0,zIndex:70,background:"rgba(0,0,0,.45)",display:"flex",alignItems:"flex-end",justifyContent:"center",padding:"12px"}}>
+      <div onClick={e=>e.stopPropagation()} style={{width:"100%",maxWidth:"420px",maxHeight:"85vh",overflowY:"auto"}}>
+        <KioskCheat k={k}/>
+        <button onClick={()=>setOpen(false)} style={{width:"100%",marginTop:"8px",padding:"14px",borderRadius:"14px",border:"none",background:"#111827",color:"#fff",fontWeight:800,textTransform:"uppercase",letterSpacing:"1px",cursor:"pointer"}}>Close</button>
+      </div></div>}
+  </div>);
+}
+
 function KioskHome({onCheckIn,onCheckOut,onCoffin,onLogin}){
   return(
     <div style={{minHeight:"100vh",background:"#f9fafb",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-start",padding:"48px 24px 24px"}}>
@@ -8799,8 +8816,8 @@ export default function App() {
       </div>
     );
     if(kioskScreen==="done") return(<div style={{minHeight:"100vh",background:"#f9fafb",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"24px",textAlign:"center"}}><div style={{fontSize:"56px",marginBottom:"16px"}}>✅</div><h2 style={{color:"#111827",fontSize:"22px",fontWeight:"800",letterSpacing:"1px",marginBottom:"8px"}}>Checked In</h2><p style={{color:"#6b7280",fontSize:"14px",marginBottom:"32px"}}>The record has been saved successfully.</p><p style={{color:"#9ca3af",fontSize:"12px",letterSpacing:"1px",textTransform:"uppercase"}}>This screen will close in 5 minutes</p><button onClick={()=>setKioskScreen("home")} style={{marginTop:"32px",padding:"14px 32px",background:"#111827",color:"#fff",border:"none",borderRadius:"12px",fontSize:"13px",fontWeight:"700",letterSpacing:"1px",textTransform:"uppercase",cursor:"pointer"}}>Done</button></div>);
-    if(kioskScreen==="checkin") return(<div style={{minHeight:"100vh",background:"#f9fafb"}}><CheckInFlow user={{role:"guest",name:"Guest"}} cases={cases} onComplete={r=>{setCases(prev=>[r,...prev]);}} onUpdateCase={handleUpdateCase} onBack={()=>setKioskScreen("home")}/></div>);
-    if(kioskScreen==="checkout") return(<GuestCheckOut cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setKioskScreen("home")}/>);
+    if(kioskScreen==="checkin") return(<KioskGuide k="in"><CheckInFlow user={{role:"guest",name:"Guest"}} cases={cases} onComplete={r=>{setCases(prev=>[r,...prev]);}} onUpdateCase={handleUpdateCase} onBack={()=>setKioskScreen("home")}/></KioskGuide>);
+    if(kioskScreen==="checkout") return(<KioskGuide k="out"><GuestCheckOut cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setKioskScreen("home")}/></KioskGuide>);
     if(kioskScreen==="coffin") return(<CoffinCheckIn cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setKioskScreen("home")}/>);
     if(kioskScreen==="login") return(<LoginScreen onLogin={handleLogin} users={users} maintenanceMode={maintenanceMode}/>);
     return(<KioskHome onCheckIn={()=>setKioskScreen("checkin")} onCheckOut={()=>setKioskScreen("checkout")} onCoffin={()=>setKioskScreen("coffin")} onLogin={()=>setKioskScreen("login")}/>);
