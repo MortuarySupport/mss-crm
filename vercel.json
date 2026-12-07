@@ -11,11 +11,22 @@
   },
   "api/brief-check.js": {
    "maxDuration": 30
+  },
+  "api/daily-summary.js": {
+   "maxDuration": 30
   }
  },
  "crons": [
   {
    "path": "/api/brief-check",
+   "schedule": "0 21 * * *"
+  },
+  {
+   "path": "/api/daily-summary",
+   "schedule": "0 20 * * *"
+  },
+  {
+   "path": "/api/daily-summary",
    "schedule": "0 21 * * *"
   }
  ]

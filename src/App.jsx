@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import DocumentScanner from "./DocumentScanner.jsx";
 import SecondNotes, { DrRefOnly, noteCheckLines } from "./SecondNotes.jsx";
+import { loadSummary, summaryHtml, summaryWindow } from "./dailySummary.js";
 import { pdfRows, parseArrangement, mergeArrangement, placeType as arrPlaceType } from "./arrangement.js";
 import { NamePlateModal, NamePlatePreview, plateName, npAge, npDate, FINISHES, PLATES } from "./namePlate.jsx";
 import BackupPanel from "./BackupPanel.jsx";
@@ -3386,7 +3387,7 @@ function MortuaryFlow({user,cases,onUpdateCase,onBack}) {
       await updateCase(id,caseToDb({...existingCase,...fullUpdates}));
       onUpdateCase(id,{...existingCase,...fullUpdates});
       setSelCase(p=>p?.id===id?{...existingCase,...fullUpdates}:p);
-      logActivity(user,"MORTUARY UPDATE","Updated case "+(existingCase?.caseRef||id),existingCase?.caseRef,id);
+      logActivity(user,"MORTUARY UPDATE",(changeDescs&&changeDescs.length?changeDescs.join(" · "):"Updated case "+(existingCase?.caseRef||id)).slice(0,900),existingCase?.caseRef,id);
     }catch(err){alert("Save error: "+err.message);}
   }
 
@@ -6860,12 +6861,28 @@ function AdminDashboard({cases,calendarBookings,onAction,onUpdateCase,isAdmin=tr
     );
   }
 
+  // 🖨 Daily summary: check-ins, 2nd Notes and changes (8am yesterday → 8am today, or since 8am today)
+  async function printDailySummary(today){
+    const w=window.open("","_blank");if(!w)return alert("Allow pop-ups to print the summary.");
+    w.document.write("<p style='font-family:sans-serif;padding:20px'>Preparing the daily summary…</p>");
+    try{
+      let {from,to}=summaryWindow(8);
+      if(today){from=to;to=new Date();if(from>to)({from,to}=summaryWindow(8));}
+      const s=await loadSummary(p=>sb(p),from,to);
+      w.document.open();w.document.write(summaryHtml(s,{print:true}));w.document.close();
+      logActivity(user,"🖨 DAILY SUMMARY PRINTED",`${s.checkins.length} check-ins · ${s.notes.length} 2nd Notes · ${s.changes.length} changes`,"","");
+    }catch(e){w.document.body.innerHTML="<p style='font-family:sans-serif;padding:20px'>Couldn't build the summary: "+String(e.message||e)+"</p>";}
+  }
   return(
     <div className="max-w-7xl mx-auto px-4 py-6">
       {drModal}
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-2xl font-black text-gray-900">Dashboard</h2>
-        <div className="text-xs text-gray-400 font-bold uppercase">{new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}</div>
+        <div className="flex items-center gap-3">
+          <button onClick={()=>printDailySummary(false)} title="Check-ins, 2nd Notes and changes, 8am yesterday to 8am today" className="px-3 py-2 rounded-xl bg-gray-900 text-white text-xs font-black uppercase">🖨 Daily summary 8am–8am</button>
+          <button onClick={()=>printDailySummary(true)} className="px-3 py-2 rounded-xl border-2 border-gray-300 text-gray-700 text-xs font-black uppercase">Since 8am today</button>
+          <div className="text-xs text-gray-400 font-bold uppercase hidden md:block">{new Date().toLocaleDateString("en-AU",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}</div>
+        </div>
       </div>
 
       {/* Last 24 Hours */}
