@@ -847,15 +847,15 @@ function printCaseLabel(c,kinds){
   const sur=String(c.lastName||"");const longest=Math.max(1,...sur.split(/[\s-]+/).map(w=>w.length));const surSize=Math.max(16,Math.min(40,Math.floor(165/(longest*0.72))));
   const html=`<!doctype html><html><head><meta charset="utf-8"><title>${e(c.caseRef)}</title><style>
 @page{size:6in 4in;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-html,body{margin:0}body{font-family:Helvetica,Arial,sans-serif;color:#000}.lab{width:6in;height:4in;overflow:hidden;padding:0.14in;display:flex;flex-direction:column;break-after:page;page-break-after:always}.lab:last-child{break-after:auto;page-break-after:auto}.kind{background:#000;color:#fff;padding:1px 8px;margin-right:6px;letter-spacing:2px}
-.top{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1.5px solid #888;padding-bottom:3px;font-weight:700}
-.top .org{font-size:10pt;letter-spacing:2px;color:#777}.top .ref{font-size:15pt;letter-spacing:1px}
+html,body{margin:0;background:#fff}body{font-family:Helvetica,Arial,sans-serif;color:#000}.lab{width:6in;height:3.97in;overflow:hidden;padding:0.16in 0.18in;display:flex;flex-direction:column;break-after:page;page-break-after:always}.lab:last-child{break-after:auto;page-break-after:auto}.kind{background:#000;color:#fff;padding:1px 8px;margin-right:6px;letter-spacing:2px}
+.top{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2.5px solid #000;padding-bottom:3px;font-weight:700}
+.top .org{font-size:10pt;letter-spacing:2px;color:#000;font-weight:400}.top .ref{font-size:15pt;letter-spacing:1px}
 .main{flex:1;display:flex;gap:0.12in;margin-top:6px;min-height:0}
-.name{flex:1.05;display:flex;flex-direction:column;justify-content:center;text-align:center;border:1.2px solid #888;padding:6px}.g{color:#777;font-weight:700;font-size:9pt}
+.name{flex:1.05;display:flex;flex-direction:column;justify-content:center;text-align:center;border:2px solid #000;padding:6px}.g{color:#000;font-weight:400;font-size:9pt}
 .sur{font-size:${surSize}pt;font-weight:900;line-height:1;text-transform:uppercase;overflow-wrap:anywhere}
 .first{font-size:20pt;font-weight:700;margin-top:6px}
 .dd{font-size:13pt;font-weight:700;margin-top:8px}
-table{flex:1;border-collapse:collapse;font-size:12.5pt;align-self:stretch}td{border:1.2px solid #888;padding:2px 6px;vertical-align:top}td b{display:block;font-size:7.5pt;letter-spacing:1px;color:#777;font-weight:700}
+table{flex:1;border-collapse:collapse;font-size:12.5pt;align-self:stretch}td{border:2px solid #000;padding:2px 6px;vertical-align:top}td b{display:block;font-size:7.5pt;letter-spacing:1px;color:#000;font-weight:400}
 .pace{margin-top:6px;background:#000;color:#fff;font-size:18pt;font-weight:900;text-align:center;padding:4px}
 </style></head><body>${(kinds&&kinds.length?kinds:[""]).map(k=>`<div class="lab">
 <div class="top"><span class="org">${k?`<span class="kind">${e(k)}</span>MSS`:"MORTUARY SUPPORT SERVICES"}</span><span class="ref">${e(c.caseRef)}</span></div>
@@ -891,14 +891,14 @@ function printNameLabel(cs){
 </div>`;};
   const html=`<!doctype html><html><head><meta charset="utf-8"><title>${list.length===1?e(list[0].caseRef)+" name label":list.length+" NSNA name labels"}</title><style>
 @page{size:6in 4in;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-html,body{margin:0}body{font-family:Helvetica,Arial,sans-serif;color:#000}
-.lab{width:6in;height:4in;overflow:hidden;padding:0.18in;display:flex;flex-direction:column;break-after:page;page-break-after:always}.lab:last-child{break-after:auto;page-break-after:auto}
-.top{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1.5px solid #888;padding-bottom:3px;font-weight:700}
-.top .org{font-size:10pt;letter-spacing:2px;color:#777}.top .ref{font-size:13pt;letter-spacing:1px}
-.main{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;border:1.2px solid #888;margin-top:8px;padding:10px}
+html,body{margin:0;background:#fff}body{font-family:Helvetica,Arial,sans-serif;color:#000}
+.lab{width:6in;height:3.97in;overflow:hidden;padding:0.18in 0.2in;display:flex;flex-direction:column;break-after:page;page-break-after:always}.lab:last-child{break-after:auto;page-break-after:auto}
+.top{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2.5px solid #000;padding-bottom:3px;font-weight:700}
+.top .org{font-size:10pt;letter-spacing:2px;color:#000;font-weight:400}.top .ref{font-size:13pt;letter-spacing:1px}
+.main{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;border:2px solid #000;margin-top:8px;padding:10px}
 .nm,.nm2{white-space:nowrap;max-width:100%;line-height:1.1}.nm{font-weight:900}.nm2{font-weight:700;margin-top:4px}
 .dates{font-size:20pt;font-weight:700;margin-top:12px;letter-spacing:1px}
-.fd{margin-top:12px;font-size:14pt;font-weight:700}.fd b{display:block;font-size:8pt;letter-spacing:2px;color:#777}
+.fd{margin-top:12px;font-size:14pt;font-weight:700}.fd b{display:block;font-size:8pt;letter-spacing:2px;color:#000;font-weight:400}
 </style></head><body>${list.map(one).join("")}<script>document.querySelectorAll(".fit").forEach(function(el){var s=parseFloat(el.style.fontSize)||20,w=el.parentNode.clientWidth-4;while(el.scrollWidth>w&&s>8){s-=1;el.style.fontSize=s+"pt";}});<\/script></body></html>`;
   const fr=document.createElement("iframe");
   fr.style.cssText="position:fixed;right:0;bottom:0;width:0;height:0;border:0";
