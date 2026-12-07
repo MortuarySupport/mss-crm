@@ -818,10 +818,10 @@ function Header({user,onSignOut,onNav,activeTab}) {
     <header className="bg-white border-b border-gray-200 shadow-sm z-50" style={{position:"fixed",top:0,left:0,right:0,zIndex:50}}>
       <div className="max-w-7xl mx-auto px-3 py-1.5 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <button onClick={()=>onNav("home")} style={{background:"#111",color:"#fff",border:"none",borderRadius:"8px",padding:"0 16px",height:"36px",fontWeight:"900",fontSize:"12px",textTransform:"uppercase",letterSpacing:"1px",cursor:"pointer",flexShrink:0,whiteSpace:"nowrap"}}>HOME</button>
+          <button onClick={()=>onNav("home")} style={{background:"#111",color:"#fff",border:"none",borderRadius:"8px",padding:"0 16px",height:"36px",fontWeight:"800",fontSize:"12px",textTransform:"uppercase",letterSpacing:"1px",cursor:"pointer",flexShrink:0,whiteSpace:"nowrap"}}>HOME</button>
           <svg width="20" height="25" viewBox="0 0 64 80" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M32 75 Q30 60 32 45" stroke="#111" strokeWidth="1.4" fill="none" strokeLinecap="round"/><path d="M32 62 Q20 55 16 46 Q25 52 32 58" stroke="#111" strokeWidth="1" fill="none"/><path d="M32 57 Q44 51 48 42 Q39 49 32 55" stroke="#111" strokeWidth="1" fill="none"/><path d="M32 44 Q16 34 12 16 Q20 30 28 40 Q30 42 32 44" stroke="#111" strokeWidth="1.2" fill="none"/><path d="M32 44 Q48 34 52 16 Q44 30 36 40 Q34 42 32 44" stroke="#111" strokeWidth="1.2" fill="none"/><path d="M32 44 Q25 26 32 6 Q39 26 32 44" stroke="#111" strokeWidth="1" fill="none"/></svg>
           <div style={{borderLeft:"1px solid #ddd",paddingLeft:"8px"}}>
-            <div style={{fontSize:"10px",fontWeight:"900",letterSpacing:"3px",textTransform:"uppercase",color:"#111"}}>MORTUARY SUPPORT</div>
+            <div style={{fontSize:"10px",fontWeight:"800",letterSpacing:"3px",textTransform:"uppercase",color:"#111"}}>MORTUARY SUPPORT</div>
             <div style={{fontSize:"7px",fontWeight:"300",letterSpacing:"5px",textTransform:"uppercase",color:"#777"}}>LUMIÈRE</div>
           </div>
         </div>
@@ -2867,30 +2867,30 @@ function PacemakerCertificate({caseData, onClose, onSaved}){
       <div style={{background:"white",borderRadius:16,width:"100%",maxWidth:580,maxHeight:"90vh",overflowY:"auto",boxShadow:"0 4px 24px rgba(0,0,0,0.2)"}}>
         <div style={{background:"#111",color:"white",padding:"18px 22px",borderRadius:"16px 16px 0 0"}}>
           <div style={{fontSize:11,letterSpacing:3,textTransform:"uppercase",opacity:0.6,marginBottom:4}}>Mortuary Support | Lumière</div>
-          <div style={{fontSize:18,fontWeight:900,letterSpacing:1,textTransform:"uppercase"}}>Pacemaker Removal Certificate</div>
+          <div style={{fontSize:18,fontWeight:800,letterSpacing:1,textTransform:"uppercase"}}>Pacemaker Removal Certificate</div>
         </div>
         <div style={{padding:22}}>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:16}}>
             {[["Full Name",caseData.firstName+" "+caseData.lastName],["Case Reference",caseData.caseRef],["Date of Birth",fmt(caseData.dob)],["Date of Death",fmt(caseData.dod)]].map(([l,v])=>(
               <div key={l} style={{background:"#f9f9f9",border:"1px solid #eee",borderRadius:8,padding:"9px 11px"}}>
-                <div style={{fontSize:9,fontWeight:900,letterSpacing:2,textTransform:"uppercase",color:"#999",marginBottom:2}}>{l}</div>
+                <div style={{fontSize:9,fontWeight:800,letterSpacing:2,textTransform:"uppercase",color:"#999",marginBottom:2}}>{l}</div>
                 <div style={{fontSize:13,fontWeight:700,color:"#111"}}>{v}</div>
               </div>
             ))}
             <div style={{background:"#f9f9f9",border:"1px solid #eee",borderRadius:8,padding:"9px 11px",gridColumn:"span 2"}}>
-              <div style={{fontSize:9,fontWeight:900,letterSpacing:2,textTransform:"uppercase",color:"#999",marginBottom:2}}>Funeral Director</div>
+              <div style={{fontSize:9,fontWeight:800,letterSpacing:2,textTransform:"uppercase",color:"#999",marginBottom:2}}>Funeral Director</div>
               <div style={{fontSize:13,fontWeight:700,color:"#111"}}>{caseData.funeralHomeName||"—"}</div>
             </div>
           </div>
 
           <div style={{marginBottom:12}}>
-            <label style={{display:"block",fontSize:10,fontWeight:900,letterSpacing:2,textTransform:"uppercase",color:"#666",marginBottom:5}}>Date of Removal *</label>
+            <label style={{display:"block",fontSize:10,fontWeight:800,letterSpacing:2,textTransform:"uppercase",color:"#666",marginBottom:5}}>Date of Removal *</label>
             <input type="date" value={certDate} onChange={e=>setCertDate(e.target.value)}
               style={{width:"100%",padding:"9px 11px",border:"1.5px solid #ddd",borderRadius:8,fontSize:14,fontWeight:600,color:"#111"}}/>
           </div>
 
           <div style={{marginBottom:12}}>
-            <label style={{display:"block",fontSize:10,fontWeight:900,letterSpacing:2,textTransform:"uppercase",color:"#666",marginBottom:5}}>Embalmer / Technician *</label>
+            <label style={{display:"block",fontSize:10,fontWeight:800,letterSpacing:2,textTransform:"uppercase",color:"#666",marginBottom:5}}>Embalmer / Technician *</label>
             <select value={showOther?"other":embName} onChange={e=>{if(e.target.value==="other"){setShowOther(true);}else{setShowOther(false);setEmbName(e.target.value);}}}
               style={{width:"100%",padding:"9px 11px",border:"1.5px solid #ddd",borderRadius:8,fontSize:14,fontWeight:600,color:"#111",background:"white"}}>
               <option value="Steve Lambert">Steve Lambert</option>
@@ -2905,16 +2905,16 @@ function PacemakerCertificate({caseData, onClose, onSaved}){
           </div>
 
           <div style={{marginBottom:8}}>
-            <label style={{display:"block",fontSize:10,fontWeight:900,letterSpacing:2,textTransform:"uppercase",color:"#666",marginBottom:5}}>Signature *</label>
+            <label style={{display:"block",fontSize:10,fontWeight:800,letterSpacing:2,textTransform:"uppercase",color:"#666",marginBottom:5}}>Signature *</label>
             <canvas ref={canvasRef} style={{border:"1.5px solid #ddd",borderRadius:8,display:"block",width:"100%",height:150,touchAction:"none",background:"white",cursor:"crosshair"}}/>
             <button onClick={clearSig} style={{marginTop:7,padding:"7px 14px",border:"1.5px solid #ddd",borderRadius:8,fontSize:11,fontWeight:700,textTransform:"uppercase",cursor:"pointer",background:"white",color:"#666"}}>CLEAR SIGNATURE</button>
           </div>
         </div>
 
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:9,padding:"18px 22px",borderTop:"2px solid #f0f0f0"}}>
-          <button onClick={onClose} style={{padding:13,borderRadius:9,fontSize:12,fontWeight:900,textTransform:"uppercase",cursor:"pointer",border:"none",background:"#f0f0f0",color:"#666"}}>CANCEL</button>
+          <button onClick={onClose} style={{padding:13,borderRadius:9,fontSize:12,fontWeight:800,textTransform:"uppercase",cursor:"pointer",border:"none",background:"#f0f0f0",color:"#666"}}>CANCEL</button>
           <button onClick={handleSaveAndEmail} disabled={saving}
-            style={{padding:13,borderRadius:9,fontSize:12,fontWeight:900,textTransform:"uppercase",cursor:"pointer",border:"none",background:"#111",color:"white",opacity:saving?0.5:1}}>
+            style={{padding:13,borderRadius:9,fontSize:12,fontWeight:800,textTransform:"uppercase",cursor:"pointer",border:"none",background:"#111",color:"white",opacity:saving?0.5:1}}>
             {saving?"SAVING…":"SAVE & EMAIL"}
           </button>
         </div>
@@ -3517,7 +3517,7 @@ function MortuaryFlow({user,cases,onUpdateCase,onBack}) {
 
   return (
     <>
-    <button onClick={()=>setSelCase(null)} style={{position:"fixed",bottom:"24px",right:"16px",zIndex:9999,background:"#111",color:"#fff",border:"none",borderRadius:"50px",padding:"10px 18px",fontWeight:"900",fontSize:"12px",textTransform:"uppercase",letterSpacing:"1px",cursor:"pointer",boxShadow:"0 4px 16px rgba(0,0,0,0.35)"}}>⌂ HOME</button>
+    <button onClick={()=>setSelCase(null)} style={{position:"fixed",bottom:"24px",right:"16px",zIndex:9999,background:"#111",color:"#fff",border:"none",borderRadius:"50px",padding:"10px 18px",fontWeight:"800",fontSize:"12px",textTransform:"uppercase",letterSpacing:"1px",cursor:"pointer",boxShadow:"0 4px 16px rgba(0,0,0,0.35)"}}>⌂ HOME</button>
     <div className="w-full px-3 py-4" style={{maxWidth:"100%",boxSizing:"border-box"}}>
       <BackBtn onClick={()=>setSelCase(null)} label={`Back to ${selFH.name}`}/>
       {(isAdmin||user?.role==="mss")&&<div className="mb-3 flex flex-col sm:flex-row gap-2 sm:justify-end"><div className="sm:w-80"><ResendCheckInButton c={c} user={user}/></div>{isAdmin&&c.checkedOut&&<div className="sm:w-64"><AdminUndoCheckout c={c} user={user} onUpdateCase={onUpdateCase} onDone={()=>setSelCase({...c,checkedOut:false,checkout:null,status:"active"})}/></div>}      {isAdmin&&<div className="sm:w-64"><AdminDeleteCase c={c} user={user} onDeleted={()=>{onUpdateCase(c.id,{acceptedAt:c.acceptedAt||new Date().toISOString(),status:"deleted",checkedOut:true});setSelCase(null);}}/></div>}</div>}
@@ -6486,12 +6486,12 @@ function WeekTimeGrid({columns,events,rowH=22,timeW=48,minColW=0}){
   return(
     <div className="overflow-x-auto">
       <div style={{display:"grid",gridTemplateColumns:`${timeW}px repeat(${columns.length},minmax(${minColW}px,1fr))`,gridTemplateRows:`auto repeat(${SLOT_COUNT},${rowH}px)`,minWidth:minColW?timeW+columns.length*minColW:600}}>
-        <div style={{gridRow:1,gridColumn:1,fontSize:"9px",color:"#9ca3af",fontWeight:900,padding:"3px",alignSelf:"end"}}>TIME</div>
+        <div style={{gridRow:1,gridColumn:1,fontSize:"9px",color:"#9ca3af",fontWeight:800,padding:"3px",alignSelf:"end"}}>TIME</div>
         {columns.map((c,ci)=><div key={"h"+c.key} style={{gridRow:1,gridColumn:ci+2,...c.headStyle}}>{c.head}</div>)}
         {CALENDAR_SLOTS.map(({half,label},ri)=>[
-          <div key={"t"+ri} style={{gridRow:ri+2,gridColumn:1,fontSize:"9px",fontWeight:900,color:half?"#d1d5db":"#6b7280",padding:"1px 3px",whiteSpace:"nowrap"}}>{label}</div>,
+          <div key={"t"+ri} style={{gridRow:ri+2,gridColumn:1,fontSize:"9px",fontWeight:800,color:half?"#d1d5db":"#6b7280",padding:"1px 3px",whiteSpace:"nowrap"}}>{label}</div>,
           ...columns.map((c,ci)=><div key={c.key+"_"+ri} onClick={c.onCellClick?()=>c.onCellClick(label):undefined}
-            style={{gridRow:ri+2,gridColumn:ci+2,backgroundColor:half?(c.bgHalf||"#f9fafb"):(c.bg||"#fff"),borderBottom:"1px solid #f0f0f0",borderRight:c.borderRight||"1px solid #f3f4f6",cursor:c.onCellClick?"pointer":"default",display:"flex",alignItems:"center",justifyContent:"center",color:"#e5e7eb",fontSize:"11px",fontWeight:900}}>{c.onCellClick?"+":null}</div>)
+            style={{gridRow:ri+2,gridColumn:ci+2,backgroundColor:half?(c.bgHalf||"#f9fafb"):(c.bg||"#fff"),borderBottom:"1px solid #f0f0f0",borderRight:c.borderRight||"1px solid #f3f4f6",cursor:c.onCellClick?"pointer":"default",display:"flex",alignItems:"center",justifyContent:"center",color:"#e5e7eb",fontSize:"11px",fontWeight:800}}>{c.onCellClick?"+":null}</div>)
         ])}
         {columns.map((c,ci)=>(byCol[c.key]||[]).length?(
           <div key={"o"+c.key} style={{gridRow:`2 / span ${SLOT_COUNT}`,gridColumn:ci+2,position:"relative",pointerEvents:"none"}}>
@@ -6630,19 +6630,19 @@ function MasterCalendar({cases,calendarBookings,vehicleBookings}){
     const col=colors[color]||colors.gray;
     return(
       <div className="mb-6">
-        <div style={{background:col.header,color:"#fff",padding:"8px 12px",borderRadius:"8px",fontWeight:"900",fontSize:"12px",textTransform:"uppercase",letterSpacing:"2px",marginBottom:"6px"}}>{title}</div>
+        <div style={{background:col.header,color:"#fff",padding:"8px 12px",borderRadius:"8px",fontWeight:"800",fontSize:"12px",textTransform:"uppercase",letterSpacing:"2px",marginBottom:"6px"}}>{title}</div>
         <div className="overflow-x-auto">
           <table style={{minWidth:"600px",width:"100%",borderCollapse:"collapse",tableLayout:"fixed"}}>
             <thead>
               <tr>
-                <th style={{width:"48px",padding:"3px",fontSize:"9px",color:"#9ca3af",textAlign:"left",fontWeight:"900"}}>TIME</th>
-                {weekDates.map(d=>{const dd=new Date(d+"T12:00:00");const isToday=d===todaySydney();return<th key={d} style={{padding:"3px",textAlign:"center",backgroundColor:isToday?"#111":"#f3f4f6",color:isToday?"#fff":"#374151",borderRadius:"4px",fontSize:"10px",fontWeight:"900",textTransform:"uppercase"}}>{dd.toLocaleDateString("en-AU",{weekday:"short"})}<br/><span style={{fontSize:"9px"}}>{dd.toLocaleDateString("en-AU",{day:"numeric",month:"short"})}</span></th>;})}
+                <th style={{width:"48px",padding:"3px",fontSize:"9px",color:"#9ca3af",textAlign:"left",fontWeight:"800"}}>TIME</th>
+                {weekDates.map(d=>{const dd=new Date(d+"T12:00:00");const isToday=d===todaySydney();return<th key={d} style={{padding:"3px",textAlign:"center",backgroundColor:isToday?"#111":"#f3f4f6",color:isToday?"#fff":"#374151",borderRadius:"4px",fontSize:"10px",fontWeight:"800",textTransform:"uppercase"}}>{dd.toLocaleDateString("en-AU",{weekday:"short"})}<br/><span style={{fontSize:"9px"}}>{dd.toLocaleDateString("en-AU",{day:"numeric",month:"short"})}</span></th>;})}
               </tr>
             </thead>
             <tbody>
             {CALENDAR_SLOTS.map(({hour,half,label})=>(
               <tr key={label}>
-                <td style={{fontSize:"9px",fontWeight:"900",color:half?"#d1d5db":"#6b7280",padding:"1px 3px",verticalAlign:"top",whiteSpace:"nowrap"}}>{label}</td>
+                <td style={{fontSize:"9px",fontWeight:"800",color:half?"#d1d5db":"#6b7280",padding:"1px 3px",verticalAlign:"top",whiteSpace:"nowrap"}}>{label}</td>
                 {weekDates.map(date=>{
                   const key=`${date}_${hour}_${half?"half":"full"}`;
                   const slot=slotMap[roomKey][key];
@@ -6650,10 +6650,10 @@ function MasterCalendar({cases,calendarBookings,vehicleBookings}){
                   if(slot){
                     return(
                       <td key={date} rowSpan={slot.spanOf||1} style={{padding:"2px",backgroundColor:col.bg,border:`2px solid ${col.border}`,borderRadius:"3px",verticalAlign:"top"}}>
-                        <div style={{fontSize:"9px",fontWeight:"900",color:col.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{slot.label}</div>
+                        <div style={{fontSize:"9px",fontWeight:"800",color:col.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{slot.label}</div>
                         <div style={{fontSize:"8px",color:"#6b7280",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{slot.label2}</div>
                         {slot.label3&&<div style={{fontSize:"8px",color:"#9ca3af",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{slot.label3}</div>}
-                        {slot.completed&&<div style={{fontSize:"8px",color:"#16a34a",fontWeight:"900"}}>✓</div>}
+                        {slot.completed&&<div style={{fontSize:"8px",color:"#16a34a",fontWeight:"800"}}>✓</div>}
                       </td>
                     );
                   }
@@ -6684,15 +6684,15 @@ function MasterCalendar({cases,calendarBookings,vehicleBookings}){
                   Vehicle:{bg:"#e5e7eb",border:"#6b7280",text:"#1f2937",e:"#f9fafb",eh:"#f3f4f6",head:"#f3f4f6",headToday:"#e5e7eb",hc:"#374151",name:"Veh/Stf"}};
         const columns=weekDates.flatMap(d=>{const dd=new Date(d+"T12:00:00");const isToday=d===todaySydney();const dl=dd.toLocaleDateString("en-AU",{weekday:"short"})+" "+dd.getDate();
           return ["ViewingRoom","FamilyRoom","Vehicle"].map((rk,ri)=>({key:d+"|"+rk,bg:RC[rk].e,bgHalf:RC[rk].eh,borderRight:ri===2?"2px solid #d1d5db":"1px solid #fff",
-            head:<>{dl}<br/>{RC[rk].name}</>,headStyle:{padding:"3px",textAlign:"center",backgroundColor:isToday?RC[rk].headToday:RC[rk].head,fontSize:"9px",fontWeight:900,color:RC[rk].hc,borderRight:ri===2?"2px solid #d1d5db":"1px solid #fff"}}));});
+            head:<>{dl}<br/>{RC[rk].name}</>,headStyle:{padding:"3px",textAlign:"center",backgroundColor:isToday?RC[rk].headToday:RC[rk].head,fontSize:"9px",fontWeight:800,color:RC[rk].hc,borderRight:ri===2?"2px solid #d1d5db":"1px solid #fff"}}));});
         const events=evList.map(e=>{const c=RC[e.room];const clash=!!e.clash;return{col:e.date+"|"+e.room,start:e.start,len:e.len,
           style:{backgroundColor:clash?"#fef2f2":e.completed?"#dcfce7":c.bg,border:`2px solid ${clash?"#dc2626":c.border}`},
-          render:()=><>{clash&&<div style={{fontSize:"8px",color:"#dc2626",fontWeight:900}}>⚠ CLASH</div>}
-            <div style={{fontSize:"9px",fontWeight:900,color:clash?"#dc2626":c.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{e.label}</div>
+          render:()=><>{clash&&<div style={{fontSize:"8px",color:"#dc2626",fontWeight:800}}>⚠ CLASH</div>}
+            <div style={{fontSize:"9px",fontWeight:800,color:clash?"#dc2626":c.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{e.label}</div>
             <div style={{fontSize:"8px",color:"#6b7280",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{e.label2}</div>
             {e.label3&&<div style={{fontSize:"8px",color:"#6b7280",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{e.label3}</div>}
             {e.time&&<div style={{fontSize:"8px",color:"#6b7280"}}>{e.time}</div>}
-            {e.completed&&<div style={{fontSize:"8px",color:"#16a34a",fontWeight:900}}>✓ DONE</div>}</>};});
+            {e.completed&&<div style={{fontSize:"8px",color:"#16a34a",fontWeight:800}}>✓ DONE</div>}</>};});
         return <WeekTimeGrid columns={columns} events={events} rowH={20} minColW={34}/>;
       })()}
     </div>
@@ -7932,7 +7932,7 @@ function VehicleWeekView({weekDates,vehicleBookings,onAddVehicleBooking,onUpdate
       {(()=>{
         const columns=weekDates.map(d=>{const dd=new Date(d+"T12:00:00");const isToday=d===todaySydney();return{key:d,
           head:<>{dd.toLocaleDateString("en-AU",{weekday:"short"})}<br/>{dd.getDate()} {dd.toLocaleDateString("en-AU",{month:"short"})}</>,
-          headStyle:{padding:"4px",textAlign:"center",backgroundColor:isToday?"#111":"#f3f4f6",color:isToday?"#fff":"#374151",borderRadius:"6px",fontSize:"11px",fontWeight:900,textTransform:"uppercase",margin:"0 1px 2px"},
+          headStyle:{padding:"4px",textAlign:"center",backgroundColor:isToday?"#111":"#f3f4f6",color:isToday?"#fff":"#374151",borderRadius:"6px",fontSize:"11px",fontWeight:800,textTransform:"uppercase",margin:"0 1px 2px"},
           bg:"#ffffff",bgHalf:"#f9fafb",onCellClick:readOnly?null:(label=>{setJobDate(d);setJobTime(label);setShowModal(true);})};});
         const colors=["#dbeafe","#dcfce7","#fef3c7","#fce7f3","#ede9fe","#ffedd5"],bords=["#3b82f6","#16a34a","#d97706","#db2777","#7c3aed","#ea580c"];
         const events=(vehicleBookings||[]).filter(b=>weekDates.includes(b.date)).map((b,bi)=>{
@@ -7941,11 +7941,11 @@ function VehicleWeekView({weekDates,vehicleBookings,onAddVehicleBooking,onUpdate
           const endM=8*60+(start+len)*30,end=`${String(Math.floor(endM/60)).padStart(2,"0")}:${String(endM%60).padStart(2,"0")}`;
           return{col:b.date,start,len,style:{backgroundColor:!isMine?"#f3f4f6":b.completed?"#dcfce7":colors[bi%colors.length],border:`1.5px solid ${!isMine?"#e5e7eb":b.completed?"#16a34a":bords[bi%bords.length]}`,opacity:isMine?1:0.5},
             render:()=>!isMine?<div style={{fontSize:"8px",color:"#9ca3af",fontWeight:700}}>BUSY</div>:<>
-              <div style={{fontSize:"9px",fontWeight:900,color:"#1f2937",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{b.job_type}</div>
+              <div style={{fontSize:"9px",fontWeight:800,color:"#1f2937",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{b.job_type}</div>
               <div style={{fontSize:"8px",color:"#374151",fontWeight:700}}>{b.time||"08:00"}–{end}</div>
               <div style={{fontSize:"8px",color:"#6b7280",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{b.case_label||"TBC"}</div>
               <div style={{fontSize:"8px",color:"#9ca3af",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{(b.staff||[]).join(", ")}</div>
-              {b.completed&&<div style={{fontSize:"8px",color:"#16a34a",fontWeight:900}}>✓ DONE</div>}
+              {b.completed&&<div style={{fontSize:"8px",color:"#16a34a",fontWeight:800}}>✓ DONE</div>}
               {!readOnly&&<div style={{display:"flex",gap:"1px",marginTop:"1px"}}>
                 <button onClick={()=>openEdit(b)} style={{flex:1,fontSize:"7px",padding:"1px",background:"#e5e7eb",border:"none",borderRadius:"2px",cursor:"pointer",fontWeight:700}}>EDIT</button>
                 {!b.completed&&<button onClick={()=>setShowCompleteModal(b)} style={{flex:1,fontSize:"7px",padding:"1px",background:"#111",color:"#fff",border:"none",borderRadius:"2px",cursor:"pointer",fontWeight:700}}>DONE</button>}
@@ -8257,8 +8257,8 @@ function CalendarView({user,cases,calendarBookings,onAddBooking,onUpdateBooking,
         <table style={{minWidth:"600px",width:"100%",borderCollapse:"collapse",tableLayout:"fixed"}}>
           <thead>
             <tr>
-              <th style={{width:"56px",padding:"4px",fontSize:"10px",color:"#9ca3af",textAlign:"left",fontWeight:"900",textTransform:"uppercase"}}>TIME</th>
-              {weekDates.map(d=>{const dd=new Date(d);const isToday=d===today();return<th key={d} style={{padding:"4px",textAlign:"center",backgroundColor:isToday?"#111":"#f3f4f6",color:isToday?"#fff":"#374151",borderRadius:"6px",fontSize:"11px",fontWeight:"900",textTransform:"uppercase"}}>{dd.toLocaleDateString("en-AU",{weekday:"short"})}<br/><span style={{fontSize:"10px"}}>{dd.toLocaleDateString("en-AU",{day:"numeric",month:"short"})}</span></th>;})}
+              <th style={{width:"56px",padding:"4px",fontSize:"10px",color:"#9ca3af",textAlign:"left",fontWeight:"800",textTransform:"uppercase"}}>TIME</th>
+              {weekDates.map(d=>{const dd=new Date(d);const isToday=d===today();return<th key={d} style={{padding:"4px",textAlign:"center",backgroundColor:isToday?"#111":"#f3f4f6",color:isToday?"#fff":"#374151",borderRadius:"6px",fontSize:"11px",fontWeight:"800",textTransform:"uppercase"}}>{dd.toLocaleDateString("en-AU",{weekday:"short"})}<br/><span style={{fontSize:"10px"}}>{dd.toLocaleDateString("en-AU",{day:"numeric",month:"short"})}</span></th>;})}
             </tr>
           </thead>
           <tbody>
@@ -8268,7 +8268,7 @@ function CalendarView({user,cases,calendarBookings,onAddBooking,onUpdateBooking,
             return CALENDAR_SLOTS.map(({hour,half,label})=>{
             return(
             <tr key={label}>
-              <td style={{fontSize:"10px",fontWeight:"900",color:half?"#d1d5db":"#6b7280",padding:"2px 4px",verticalAlign:"top",whiteSpace:"nowrap"}}>{label}</td>
+              <td style={{fontSize:"10px",fontWeight:"800",color:half?"#d1d5db":"#6b7280",padding:"2px 4px",verticalAlign:"top",whiteSpace:"nowrap"}}>{label}</td>
               {weekDates.map(date=>{
                 const key=`${date}_${hour}_${half?"half":"full"}_${activeRoom}`;
                 const slot=slotMap[key];
@@ -8300,7 +8300,7 @@ function CalendarView({user,cases,calendarBookings,onAddBooking,onUpdateBooking,
 
                 return canEdit
                   ?<td key={date} style={{padding:"2px",backgroundColor:half?"#f9fafb":"#ffffff",border:"1px solid #f3f4f6"}}>
-                    <button onClick={()=>handleSlotClick(null,slotId,activeRoom)} style={{width:"100%",minHeight:"24px",background:"transparent",border:"none",cursor:"pointer",color:"#d1d5db",fontWeight:"900",fontSize:"12px",textAlign:"center"}}>+</button>
+                    <button onClick={()=>handleSlotClick(null,slotId,activeRoom)} style={{width:"100%",minHeight:"24px",background:"transparent",border:"none",cursor:"pointer",color:"#d1d5db",fontWeight:"800",fontSize:"12px",textAlign:"center"}}>+</button>
                   </td>
                   :<td key={date} style={{padding:"2px",backgroundColor:half?"#f9fafb":"#ffffff",border:"1px solid #f3f4f6"}}/>;
               })}
@@ -8472,7 +8472,7 @@ class ErrorBoundary extends React.Component{
   render(){
     if(this.state.error)return(
       <div style={{padding:"40px",textAlign:"center"}}>
-        <h2 style={{color:"#dc2626",fontWeight:"900"}}>Something went wrong</h2>
+        <h2 style={{color:"#dc2626",fontWeight:"800"}}>Something went wrong</h2>
         <p style={{color:"#6b7280",marginTop:"8px",fontSize:"14px"}}>{this.state.error.message}</p>
         <button onClick={()=>this.setState({error:null})} style={{marginTop:"16px",padding:"10px 24px",background:"#111",color:"#fff",border:"none",borderRadius:"8px",cursor:"pointer",fontWeight:"700"}}>Go Back</button>
       </div>
@@ -8547,10 +8547,10 @@ const KIOSK_CHEAT={
 };
 function KioskCheat({k}){const c=KIOSK_CHEAT[k];const th=k==="in"?{bg:"#f0fdf4",bd:"#bbf7d0",dot:"#15803d",line:"#dcfce7"}:{bg:"#fef2f2",bd:"#fecaca",dot:"#b91c1c",line:"#fee2e2"};return(
   <div className="kiosk-cheat" style={{background:th.bg,border:"2px solid "+th.bd,borderRadius:"16px",padding:"18px 18px 14px",fontFamily:"inherit"}}>
-    <div style={{fontSize:"15px",fontWeight:900,letterSpacing:"2px",textTransform:"uppercase",color:"#111827",marginBottom:"10px"}}>{c.title}</div>
+    <div style={{fontSize:"15px",fontWeight:800,letterSpacing:"2px",textTransform:"uppercase",color:"#111827",marginBottom:"10px"}}>{c.title}</div>
     <ol style={{listStyle:"none",margin:0,padding:0}}>{c.steps.map(([h,d],i)=>(
       <li key={h} style={{display:"flex",gap:"10px",padding:"7px 0",borderTop:i?"1px solid "+th.line:"none"}}>
-        <span style={{flex:"0 0 22px",height:"22px",borderRadius:"50%",background:th.dot,color:"#fff",fontSize:"12px",fontWeight:900,display:"flex",alignItems:"center",justifyContent:"center"}}>{i+1}</span>
+        <span style={{flex:"0 0 22px",height:"22px",borderRadius:"50%",background:th.dot,color:"#fff",fontSize:"12px",fontWeight:800,display:"flex",alignItems:"center",justifyContent:"center"}}>{i+1}</span>
         <span style={{fontSize:"12.5px",lineHeight:1.4,color:"#374151"}}><b style={{color:"#111827",display:"block",textTransform:"uppercase",fontSize:"11px",letterSpacing:"1px"}}>{h}</b>{d}</span>
       </li>))}</ol>
     <div style={{marginTop:"8px",background:"#ffffff",border:"1.5px solid #fca5a5",color:"#991b1b",borderRadius:"10px",padding:"8px 10px",fontSize:"12px",fontWeight:800}}>⚠ {c.warn}</div>
@@ -8574,7 +8574,7 @@ function KioskHome({onCheckIn,onCheckOut,onCoffin,onLogin}){
           {label:"COFFIN CHECK IN",icon:"⚰️",onClick:onCoffin,bg:"#9ca3af",fg:"#ffffff"},
           {label:"LOGIN",icon:"🔐",onClick:onLogin,bg:"#e5e7eb",fg:"#1f2937"},
         ].map(b=>(
-          <button key={b.label} onClick={b.onClick} style={{aspectRatio:"1 / 1",width:"100%",background:b.bg,color:b.fg,border:"none",borderRadius:"16px",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:"10px",fontSize:"clamp(11px,3vw,17px)",fontWeight:"900",letterSpacing:"clamp(0.5px,0.4vw,2px)",whiteSpace:"nowrap",textTransform:"uppercase",cursor:"pointer",boxShadow:"0 4px 16px rgba(0,0,0,0.10)"}}>
+          <button key={b.label} onClick={b.onClick} style={{aspectRatio:"1 / 1",width:"100%",background:b.bg,color:b.fg,border:"none",borderRadius:"16px",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:"10px",fontSize:"clamp(11px,3vw,17px)",fontWeight:"800",letterSpacing:"clamp(0.5px,0.4vw,2px)",whiteSpace:"nowrap",textTransform:"uppercase",cursor:"pointer",boxShadow:"0 4px 16px rgba(0,0,0,0.10)"}}>
             <span style={{fontSize:"clamp(26px,8vw,40px)",lineHeight:1}}>{b.icon}</span>
             <span>{b.label}</span>
           </button>
@@ -8599,7 +8599,7 @@ function GuestCheckOut({cases,onUpdateCase,onBack}){
   if(doneCase) return(
     <div style={{minHeight:"100vh",background:"#f9fafb",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"24px",textAlign:"center"}}>
       <div style={{fontSize:"56px",marginBottom:"16px"}}>✅</div>
-      <h2 style={{color:"#111827",fontSize:"22px",fontWeight:"900",letterSpacing:"1px",marginBottom:"8px"}}>Checked Out</h2>
+      <h2 style={{color:"#111827",fontSize:"22px",fontWeight:"800",letterSpacing:"1px",marginBottom:"8px"}}>Checked Out</h2>
       <p style={{color:"#6b7280",fontSize:"15px",marginBottom:"4px"}}>{doneCase.firstName} {doneCase.lastName}</p>
       <p style={{color:"#6b7280",fontSize:"13px",marginBottom:"32px"}}>{selFH?.name||""}</p>
       <p style={{color:"#9ca3af",fontSize:"12px",letterSpacing:"1px",textTransform:"uppercase"}}>This screen will close in 5 minutes</p>
@@ -8610,7 +8610,7 @@ function GuestCheckOut({cases,onUpdateCase,onBack}){
     <div style={{minHeight:"100vh",background:"#f9fafb",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"24px"}}>
       <div style={{width:"100%",maxWidth:"420px"}}>
         <button onClick={onBack} style={{background:"none",border:"none",color:"#6b7280",fontSize:"13px",fontWeight:"700",letterSpacing:"1px",textTransform:"uppercase",cursor:"pointer",marginBottom:"32px",padding:0}}>← Back</button>
-        <h2 style={{color:"#111827",fontSize:"22px",fontWeight:"900",letterSpacing:"1px",marginBottom:"8px"}}>📦 CHECK OUT</h2>
+        <h2 style={{color:"#111827",fontSize:"22px",fontWeight:"800",letterSpacing:"1px",marginBottom:"8px"}}>📦 CHECK OUT</h2>
         <p style={{color:"#6b7280",fontSize:"13px",marginBottom:"24px",letterSpacing:"1px",textTransform:"uppercase"}}>Select your funeral home</p>
         <div style={{display:"flex",flexDirection:"column",gap:"10px"}}>
           {FHS.map(fh=>{
@@ -8776,12 +8776,12 @@ export default function App() {
     if(maintenanceMode===true) return(
       <div style={{minHeight:"100vh",background:"#111",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"32px",textAlign:"center"}}>
         <div style={{fontSize:"48px",marginBottom:"16px"}}>🔧</div>
-        <h1 style={{color:"#fff",fontSize:"24px",fontWeight:"900",marginBottom:"8px",letterSpacing:"2px",textTransform:"uppercase"}}>System Upgrade in Progress</h1>
+        <h1 style={{color:"#fff",fontSize:"24px",fontWeight:"800",marginBottom:"8px",letterSpacing:"2px",textTransform:"uppercase"}}>System Upgrade in Progress</h1>
         <p style={{color:"#9ca3af",fontSize:"14px",maxWidth:"320px",lineHeight:"1.6"}}>We are currently making improvements to the system. Please check back shortly.</p>
         <p style={{color:"#6b7280",fontSize:"11px",marginTop:"24px",letterSpacing:"1px",textTransform:"uppercase"}}>Mortuary Support | Lumière</p>
       </div>
     );
-    if(kioskScreen==="done") return(<div style={{minHeight:"100vh",background:"#f9fafb",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"24px",textAlign:"center"}}><div style={{fontSize:"56px",marginBottom:"16px"}}>✅</div><h2 style={{color:"#111827",fontSize:"22px",fontWeight:"900",letterSpacing:"1px",marginBottom:"8px"}}>Checked In</h2><p style={{color:"#6b7280",fontSize:"14px",marginBottom:"32px"}}>The record has been saved successfully.</p><p style={{color:"#9ca3af",fontSize:"12px",letterSpacing:"1px",textTransform:"uppercase"}}>This screen will close in 5 minutes</p><button onClick={()=>setKioskScreen("home")} style={{marginTop:"32px",padding:"14px 32px",background:"#111827",color:"#fff",border:"none",borderRadius:"12px",fontSize:"13px",fontWeight:"700",letterSpacing:"1px",textTransform:"uppercase",cursor:"pointer"}}>Done</button></div>);
+    if(kioskScreen==="done") return(<div style={{minHeight:"100vh",background:"#f9fafb",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"24px",textAlign:"center"}}><div style={{fontSize:"56px",marginBottom:"16px"}}>✅</div><h2 style={{color:"#111827",fontSize:"22px",fontWeight:"800",letterSpacing:"1px",marginBottom:"8px"}}>Checked In</h2><p style={{color:"#6b7280",fontSize:"14px",marginBottom:"32px"}}>The record has been saved successfully.</p><p style={{color:"#9ca3af",fontSize:"12px",letterSpacing:"1px",textTransform:"uppercase"}}>This screen will close in 5 minutes</p><button onClick={()=>setKioskScreen("home")} style={{marginTop:"32px",padding:"14px 32px",background:"#111827",color:"#fff",border:"none",borderRadius:"12px",fontSize:"13px",fontWeight:"700",letterSpacing:"1px",textTransform:"uppercase",cursor:"pointer"}}>Done</button></div>);
     if(kioskScreen==="checkin") return(<div style={{minHeight:"100vh",background:"#f9fafb"}}><CheckInFlow user={{role:"guest",name:"Guest"}} cases={cases} onComplete={r=>{setCases(prev=>[r,...prev]);}} onUpdateCase={handleUpdateCase} onBack={()=>setKioskScreen("home")}/></div>);
     if(kioskScreen==="checkout") return(<GuestCheckOut cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setKioskScreen("home")}/>);
     if(kioskScreen==="coffin") return(<CoffinCheckIn cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setKioskScreen("home")}/>);
@@ -8791,7 +8791,7 @@ export default function App() {
   if(maintenanceMode&&user?.role!=="admin") return(
     <div style={{minHeight:"100vh",background:"#111",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"32px",textAlign:"center"}}>
       <div style={{fontSize:"48px",marginBottom:"16px"}}>🔧</div>
-      <h1 style={{color:"#fff",fontSize:"24px",fontWeight:"900",marginBottom:"8px",letterSpacing:"2px",textTransform:"uppercase"}}>System Upgrade in Progress</h1>
+      <h1 style={{color:"#fff",fontSize:"24px",fontWeight:"800",marginBottom:"8px",letterSpacing:"2px",textTransform:"uppercase"}}>System Upgrade in Progress</h1>
       <p style={{color:"#9ca3af",fontSize:"14px",maxWidth:"320px",lineHeight:"1.6"}}>We are currently making improvements to the system. Please check back shortly.</p>
       <button onClick={handleLogout} style={{marginTop:"24px",padding:"10px 24px",background:"#333",color:"#fff",border:"none",borderRadius:"10px",cursor:"pointer",fontSize:"12px",fontWeight:"700",textTransform:"uppercase",letterSpacing:"1px"}}>Sign Out</button>
     </div>
@@ -8808,9 +8808,9 @@ export default function App() {
         <div style={{position:"fixed",inset:0,zIndex:9999,background:"rgba(0,0,0,0.7)",display:"flex",alignItems:"center",justifyContent:"center",padding:"16px"}}>
           <div style={{background:"#fff",borderRadius:"20px",padding:"32px",maxWidth:"340px",width:"100%",textAlign:"center",boxShadow:"0 20px 60px rgba(0,0,0,0.3)"}}>
             <div style={{fontSize:"40px",marginBottom:"12px"}}>⏱</div>
-            <h2 style={{fontSize:"20px",fontWeight:"900",color:"#111",marginBottom:"8px"}}>Timeout Has Occurred</h2>
+            <h2 style={{fontSize:"20px",fontWeight:"800",color:"#111",marginBottom:"8px"}}>Timeout Has Occurred</h2>
             <p style={{fontSize:"14px",color:"#6b7280",marginBottom:"24px"}}>You have been logged out. Please log back in to continue.</p>
-            <button onClick={()=>{setShowTimeoutModal(false);handleLogout();}} style={{width:"100%",padding:"14px",background:"#111",color:"#fff",border:"none",borderRadius:"12px",fontSize:"14px",fontWeight:"900",cursor:"pointer",textTransform:"uppercase",letterSpacing:"1px"}}>Log Back In</button>
+            <button onClick={()=>{setShowTimeoutModal(false);handleLogout();}} style={{width:"100%",padding:"14px",background:"#111",color:"#fff",border:"none",borderRadius:"12px",fontSize:"14px",fontWeight:"800",cursor:"pointer",textTransform:"uppercase",letterSpacing:"1px"}}>Log Back In</button>
           </div>
         </div>
       )}
