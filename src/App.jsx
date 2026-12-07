@@ -8482,17 +8482,62 @@ class ErrorBoundary extends React.Component{
 }
 
 // ─── KIOSK HOME ──────────────────────────────────────────────────────────────
-function KioskHome({onCheckIn,onCheckOut,onLogin}){
+// ─── COFFIN CHECK IN (home screen, no login) ─────────────────────────────────
+// Surnames only. If the 2nd Note has the coffin, it shows underneath as a quick check.
+function CoffinCheckIn({cases,onUpdateCase,onBack}){
+  const [notes,setNotes]=useState({}),[sel,setSel]=useState(null),[busy,setBusy]=useState(false),[done,setDone]=useState(null);
+  const [who,setWho]=useState(()=>{try{return localStorage.getItem("coffin_ci_name")||"";}catch(e){return "";}});
+  const list=cases.filter(c=>!c.checkedOut&&c.status!=="part"&&(c.statusItems||{}).coffin!=="received").sort((a,b)=>String(a.lastName||"").localeCompare(String(b.lastName||""))||String(a.firstName||"").localeCompare(String(b.firstName||"")));
+  useEffect(()=>{const ids=list.map(c=>c.id);if(!ids.length)return;
+    sb(`second_notes?select=case_id,answers,submitted_at&case_id=in.(${ids.join(",")})&order=submitted_at.desc`).then(rows=>{const m={};(rows||[]).forEach(n=>{if(!m[n.case_id])m[n.case_id]=n.answers||{};});setNotes(m);}).catch(()=>{});},[cases.length]);
+  const coffinOf=c=>{const a={...(notes[c.id]||{}),...Object.fromEntries(Object.entries(c.prep||{}).filter(([k,v])=>/^coffin/.test(k)&&v))};return [a.coffinType,a.coffinColour].filter(x=>x&&!/^(n\/?a|none)$/i.test(String(x))).join(" · ");};
+  async function confirm(){
+    if(!sel)return;setBusy(true);
+    try{
+      const at=new Date().toISOString(),by=who.trim()||"Kiosk";
+      let si=sel.statusItems||{};try{const rows=await sb(`cases?id=eq.${sel.id}&select=status_items`);if(rows?.[0])si=rows[0].status_items||{};}catch(e){}
+      const nsi={...si,coffin:"received",coffinCheckedInAt:at,coffinCheckedInBy:by};
+      await updateCase(sel.id,{status_items:nsi});
+      onUpdateCase(sel.id,{statusItems:nsi});
+      try{localStorage.setItem("coffin_ci_name",who.trim());}catch(e){}
+      logActivity({name:by,role:"guest"},"⚰️ COFFIN CHECKED IN",`${sel.lastName}${coffinOf(sel)?" — "+coffinOf(sel):""}`,sel.caseRef,sel.id);
+      setDone(sel);setSel(null);
+    }catch(e){alert("Couldn't save — please try again.");}
+    setBusy(false);
+  }
+  const big="w-full py-4 rounded-2xl font-black uppercase tracking-wide text-lg";
+  if(done)return(<div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center px-6 text-center">
+    <div className="text-6xl mb-4">⚰️✅</div><h2 className="text-2xl font-black mb-2">Coffin checked in</h2><p className="text-xl font-black text-gray-700 mb-8">{String(done.lastName||"").toUpperCase()}</p>
+    <div className="w-full max-w-md space-y-3"><button onClick={()=>setDone(null)} className={big+" bg-gray-900 text-white"}>Check in another coffin</button><button onClick={onBack} className={big+" border-2 border-gray-300 text-gray-700"}>← Home</button></div></div>);
+  return(<div className="min-h-screen bg-gray-50 px-4 py-6"><div className="max-w-xl mx-auto">
+    <button onClick={onBack} className="w-full mb-5 py-3 rounded-2xl border-2 border-gray-300 font-black uppercase text-gray-700">← Home</button>
+    <h1 className="text-2xl font-black mb-1">⚰️ Coffin Check In</h1>
+    <p className="text-sm text-gray-500 mb-4">Tap the deceased's surname, check the coffin matches, then confirm.</p>
+    <input value={who} onChange={e=>setWho(e.target.value)} placeholder="Your name (optional)" className="w-full border-2 border-gray-200 rounded-xl px-3 py-2.5 text-base mb-4 focus:border-gray-900 outline-none"/>
+    {!list.length&&<p className="text-center text-gray-400 py-10">No deceased waiting on a coffin.</p>}
+    <div className="grid grid-cols-2 gap-2 pb-28">{list.map(c=>{const cf=coffinOf(c),on=sel?.id===c.id;return(
+      <button key={c.id} onClick={()=>setSel(on?null:c)} className={"text-left rounded-2xl border-2 px-4 py-3.5 transition "+(on?"bg-gray-900 border-gray-900 text-white":"bg-white border-gray-200 hover:border-gray-900")}>
+        <div className="text-lg font-black uppercase leading-tight break-words">{on?"✓ ":""}{c.lastName||"—"}</div>
+        {cf&&<div className={"text-xs font-bold mt-1 "+(on?"text-gray-300":"text-gray-500")}>⚰ {cf}</div>}
+      </button>);})}</div>
+  </div>
+  <div className="fixed bottom-0 left-0 right-0 bg-white border-t-2 border-gray-200 p-4"><div className="max-w-xl mx-auto">
+    <button onClick={confirm} disabled={!sel||busy} className={big+" bg-green-700 text-white disabled:bg-gray-300 disabled:text-gray-500"}>{busy?"Saving…":sel?`✅ Confirm coffin check in — ${String(sel.lastName||"").toUpperCase()}`:"Select a name above"}</button>
+  </div></div></div>);
+}
+
+function KioskHome({onCheckIn,onCheckOut,onCoffin,onLogin}){
   return(
     <div style={{minHeight:"100vh",background:"#f9fafb",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-start",padding:"48px 24px 24px"}}>
       <div style={{marginBottom:"32px",textAlign:"center"}}>
         <MSSLogo size="lg"/>
         <p style={{color:"#9ca3af",fontSize:"12px",fontWeight:"700",letterSpacing:"3px",textTransform:"uppercase",marginTop:"12px"}}>Mortuary Support Services</p>
       </div>
-      <div style={{width:"100%",maxWidth:"560px",display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:"16px"}}>
+      <div style={{width:"100%",maxWidth:"560px",display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:"16px"}}>
         {[
           {label:"CHECK IN",icon:"✅",onClick:onCheckIn,bg:"#374151",fg:"#ffffff"},
           {label:"CHECK OUT",icon:"📦",onClick:onCheckOut,bg:"#6b7280",fg:"#ffffff"},
+          {label:"COFFIN CHECK IN",icon:"⚰️",onClick:onCoffin,bg:"#9ca3af",fg:"#ffffff"},
           {label:"LOGIN",icon:"🔐",onClick:onLogin,bg:"#e5e7eb",fg:"#1f2937"},
         ].map(b=>(
           <button key={b.label} onClick={b.onClick} style={{aspectRatio:"1 / 1",width:"100%",background:b.bg,color:b.fg,border:"none",borderRadius:"16px",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:"10px",fontSize:"clamp(11px,3vw,17px)",fontWeight:"900",letterSpacing:"clamp(0.5px,0.4vw,2px)",whiteSpace:"nowrap",textTransform:"uppercase",cursor:"pointer",boxShadow:"0 4px 16px rgba(0,0,0,0.10)"}}>
@@ -8703,8 +8748,9 @@ export default function App() {
     if(kioskScreen==="done") return(<div style={{minHeight:"100vh",background:"#f9fafb",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"24px",textAlign:"center"}}><div style={{fontSize:"56px",marginBottom:"16px"}}>✅</div><h2 style={{color:"#111827",fontSize:"22px",fontWeight:"900",letterSpacing:"1px",marginBottom:"8px"}}>Checked In</h2><p style={{color:"#6b7280",fontSize:"14px",marginBottom:"32px"}}>The record has been saved successfully.</p><p style={{color:"#9ca3af",fontSize:"12px",letterSpacing:"1px",textTransform:"uppercase"}}>This screen will close in 5 minutes</p><button onClick={()=>setKioskScreen("home")} style={{marginTop:"32px",padding:"14px 32px",background:"#111827",color:"#fff",border:"none",borderRadius:"12px",fontSize:"13px",fontWeight:"700",letterSpacing:"1px",textTransform:"uppercase",cursor:"pointer"}}>Done</button></div>);
     if(kioskScreen==="checkin") return(<div style={{minHeight:"100vh",background:"#f9fafb"}}><CheckInFlow user={{role:"guest",name:"Guest"}} cases={cases} onComplete={r=>{setCases(prev=>[r,...prev]);}} onUpdateCase={handleUpdateCase} onBack={()=>setKioskScreen("home")}/></div>);
     if(kioskScreen==="checkout") return(<GuestCheckOut cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setKioskScreen("home")}/>);
+    if(kioskScreen==="coffin") return(<CoffinCheckIn cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setKioskScreen("home")}/>);
     if(kioskScreen==="login") return(<LoginScreen onLogin={handleLogin} users={users} maintenanceMode={maintenanceMode}/>);
-    return(<KioskHome onCheckIn={()=>setKioskScreen("checkin")} onCheckOut={()=>setKioskScreen("checkout")} onLogin={()=>setKioskScreen("login")}/>);
+    return(<KioskHome onCheckIn={()=>setKioskScreen("checkin")} onCheckOut={()=>setKioskScreen("checkout")} onCoffin={()=>setKioskScreen("coffin")} onLogin={()=>setKioskScreen("login")}/>);
   }
   if(maintenanceMode&&user?.role!=="admin") return(
     <div style={{minHeight:"100vh",background:"#111",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"32px",textAlign:"center"}}>
