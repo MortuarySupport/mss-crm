@@ -6087,7 +6087,8 @@ function AshesRegister({user,cases,onBack}){
   const fhCases=selFH?cremationCases.filter(c=>c.funeralHomeName===selFH&&!inStorageCaseIds.has(c.id)):[];
   const filteredCases=fhCases.filter(c=>!search||(c.lastName||"").toLowerCase().includes(search.toLowerCase())||(c.firstName||"").toLowerCase().includes(search.toLowerCase())||(c.caseRef||"").toLowerCase().includes(search.toLowerCase()));
 
-  function resetForm(){setAshLoc("Baulkham Hills");setSelFH("");setSelCases([]);setSearch("");setCheckInDate(todaySydney());setStaffName(user?.name||"");setSigData(null);setHasSig(false);savedImageRef.current=null;if(canvasRef.current){canvasRef.current.getContext("2d").clearRect(0,0,canvasRef.current.width,canvasRef.current.height);}setPrintName("");setSignerType("FD");setIdPhoto(null);setSelAshes(null);setManualEntry(false);setManualFirstName("");setManualLastName("");setManualDOB("");setManualDOD("");}
+  const [emailFD,setEmailFD]=useState(null);
+  function resetForm(){setEmailFD(null);setAshLoc("Baulkham Hills");setSelFH("");setSelCases([]);setSearch("");setCheckInDate(todaySydney());setStaffName(user?.name||"");setSigData(null);setHasSig(false);savedImageRef.current=null;if(canvasRef.current){canvasRef.current.getContext("2d").clearRect(0,0,canvasRef.current.width,canvasRef.current.height);}setPrintName("");setSignerType("FD");setIdPhoto(null);setSelAshes(null);setManualEntry(false);setManualFirstName("");setManualLastName("");setManualDOB("");setManualDOD("");}
 
   // Signature canvas
   function getPos(e,canvas){
@@ -6163,7 +6164,7 @@ function AshesRegister({user,cases,onBack}){
       const byFH={};
       saved.forEach(sc=>{const fh=FUNERAL_HOMES.find(f=>(sc.funeralHomeId&&f.id===sc.funeralHomeId)||f.name===(sc.funeralHomeName||selFH));const k=fh?.id||"none";(byFH[k]=byFH[k]||{fh,recs:[]}).recs.push(sc);});
       const notSent=[];
-      for(const {fh,recs} of Object.values(byFH)){
+      if(emailFD)for(const {fh,recs} of Object.values(byFH)){
         const contacts=fh&&fh.id!=="OTHER"?fh.contacts||[]:[];
         if(!contacts.length){notSent.push(...recs.map(r=>`${r.firstName} ${r.lastName}`));continue;}
         const m=buildAshesEmail(fh.name,recs,ashLoc,checkInDate);
@@ -6171,7 +6172,7 @@ function AshesRegister({user,cases,onBack}){
         else notSent.push(...recs.map(r=>`${r.firstName} ${r.lastName}`));
       }
       if(notSent.length)alert(`Ashes checked in, but the funeral director couldn't be emailed for: ${notSent.join(", ")}. Please let them know.`);
-      else if(saved.length)alert("✓ Ashes checked in — the funeral director has been emailed to collect them.");
+      else if(saved.length)alert(emailFD?"✓ Ashes checked in — the funeral director has been emailed to collect them.":"✓ Ashes checked in — no email sent. You can send it later with ✉ Resend under Ashes In Storage.");
       resetForm();
       setView("list");
     }catch(err){alert("Error: "+err.message);}
@@ -6272,7 +6273,11 @@ function AshesRegister({user,cases,onBack}){
           <input className="w-full border-2 border-gray-200 rounded-xl px-3 py-2 text-sm" value={staffName} onChange={e=>setStaffName(e.target.value)}/>
         </div>
         <SigBox/>
-        <button onClick={handleCheckIn} disabled={saving} className="w-full py-3 rounded-xl bg-gray-900 text-white font-black text-sm uppercase">{saving?"SAVING...":"✅ CONFIRM CHECK IN"}</button>
+        <div>
+          <div className="text-xs font-black uppercase text-gray-500 mb-1">Email the funeral director that the ashes are ready to collect?</div>
+          <div className="flex gap-2">{[[true,"✓ Yes, send"],[false,"✗ No, don't send"]].map(([v,l])=><button key={l} type="button" onClick={()=>setEmailFD(v)} className={`flex-1 py-3 rounded-xl border-2 text-sm font-black uppercase transition ${emailFD===v?(v?"bg-green-700 border-green-700 text-white":"bg-gray-900 border-gray-900 text-white"):emailFD===null?"border-red-400 text-gray-700":"border-gray-200 text-gray-600"}`}>{l}</button>)}</div>
+        </div>
+        <button onClick={()=>{if(emailFD===null)return alert("Please choose Yes or No for emailing the funeral director.");handleCheckIn();}} disabled={saving} className="w-full py-3 rounded-xl bg-gray-900 text-white font-black text-sm uppercase">{saving?"SAVING...":"✅ CONFIRM CHECK IN"}</button>
       </div>
     </div>
   );
