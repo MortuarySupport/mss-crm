@@ -6,6 +6,7 @@
 import crypto from "crypto";
 import { textToHtml, wrapHtml } from "./_emailHtml.js";
 import FUNERAL_HOMES from "./_funeralHomes.js";
+import { fdEmailOn } from "./_emailPrefs.js";
 const SUPABASE_URL = "https://qhazwfbhbelpcfwczjdb.supabase.co";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFoYXp3ZmJoYmVscGNmd2N6amRiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA4ODQ1MTEsImV4cCI6MjA5NjQ2MDUxMX0.2xg7Kj56r7n_x2nZxbttqZU6Rly6ZSSnpuequpyihBo";
 const BUCKET = "Case-documents";
@@ -97,7 +98,7 @@ export default async function handler(req, res) {
       if (n.case_id) for (const [k, lbl] of [["cert", "CREMATION_CERTIFICATE"]])
         await fetch(`${SUPABASE_URL}/storage/v1/object/copy`, { method: "POST", headers: H, body: JSON.stringify({ bucketId: BUCKET, sourceKey: p[k], destinationKey: `${n.case_id}/${Date.now()}_${lbl}.pdf` }) }).catch(() => {});
       const fh = FUNERAL_HOMES.find(f => f.id === n.funeral_home_id) || {};
-      const to = [...new Set([INFO, ...(fh.contacts || [])])];
+      const to = [...new Set([INFO, ...((await fdEmailOn(SUPABASE_URL, SUPABASE_KEY, n.funeral_home_id, "cremSigned")) ? (fh.contacts || []) : [])])];
       const text = `Hi ${n.funeral_home_name || ""} Team,\n\nThe Certificate of Cremation for ${nameOf(a)} has been signed by ${CREM_NAME}.\n\nCREMATION\nName: ${nameOf(a)}\nCase Reference: ${n.case_ref || "—"}\nCertificate: ${nd.certNo}\nCremated: ${longDate(nd.cremDate)}\nSigned: ${when(now)}\n\nThe certificate is attached and saved to the case.${FOOT}`;
       const files = [{ filename: `Certificate of Cremation – ${a.lastName || "deceased"}.pdf`, path: pub(p.cert) }];
       await send({ to, cc: [CREM_TO, ...(d.watch ? [WATCH_CC] : [])], subject: `Cremation certificate signed – ${title(a)}${n.case_ref ? " – " + n.case_ref : ""}`, text, attachments: files });

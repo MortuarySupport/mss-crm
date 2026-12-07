@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import DocumentScanner from "./DocumentScanner.jsx";
 import SecondNotes, { DrRefOnly, noteCheckLines } from "./SecondNotes.jsx";
 import { loadSummary, summaryHtml, summaryWindow } from "./dailySummary.js";
+import { FD_EMAIL_TYPES, FD_PREFS_KEY, fdEmailOn, loadFdEmailPrefs, setFdEmailPrefs, getFdEmailPrefs } from "./emailPrefs.js";
 import { pdfRows, parseArrangement, mergeArrangement, placeType as arrPlaceType } from "./arrangement.js";
 import { NamePlateModal, NamePlatePreview, plateName, npAge, npDate, FINISHES, PLATES } from "./namePlate.jsx";
 import BackupPanel from "./BackupPanel.jsx";
@@ -241,6 +242,8 @@ async function genCaseRef() {
   }
 }
 function getFHContacts(fhId) { return FUNERAL_HOMES.find(f=>f.id===fhId)?.contacts||[]; }
+// Funeral director's addresses for an automatic email, unless Admin has switched that email off for them
+function fdMail(fhId,type) { return !fhId||fhId==="OTHER"||!fdEmailOn(fhId,type)?[]:getFHContacts(fhId); }
 function sexShort(s) { return s==="Male"?"M":s==="Female"?"F":"O"; }
 function sortAlpha(arr,key="name") { return [...arr].sort((a,b)=>a[key].localeCompare(b[key])); }
 const TZ="Australia/Sydney";
@@ -1637,6 +1640,7 @@ function HomeScreen({user,cases,onAction,lockOpen,onToggleLock,onUpdateCase}) {
         <button onClick={()=>onAction("requests")} className={s.btnLgL}>💡 REQUESTS</button>
         <button onClick={()=>onAction("staffbrief")} className={s.btnLgL}>📣 STAFF BRIEF</button>
         <button onClick={()=>onAction("arrangements")} className={s.btnLgL}>📄 ARRANGEMENTS</button>
+        <button onClick={()=>onAction("emailsettings")} className={s.btnLgL}>✉️ EMAIL SETTINGS</button>
         <button onClick={()=>onAction("vehiclelog")} className={s.btnLgL}>🚗 VEHICLE LOG</button>
         <button onClick={()=>onAction("nameplates")} className={s.btnLgL}>🪧 NAME PLATES</button>
         <button onClick={()=>onAction("prices")} className={s.btnLgL}>💲 PRICE LIST</button>
@@ -2187,7 +2191,7 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
     );
   }
   if(submitted){
-    const fhContacts=submitted.funeralHomeId==="OTHER"?[]:getFHContacts(submitted.funeralHomeId);
+    const fhContacts=fdMail(submitted.funeralHomeId,"checkin");
     const to=[MORTUARY_EMAIL,...fhContacts].join(",");
     const subj=encodeURIComponent(`T/L ${submitted.firstName} ${submitted.lastName} has been checked into MSS`);
     const body=encodeURIComponent(buildCheckInEmail(submitted));
@@ -2849,7 +2853,7 @@ function PacemakerCertificate({caseData, onClose, onSaved}){
       }catch(pdfErr){console.error("PDF error:",pdfErr);}
 
       // Email
-      const fdTo=caseData.funeralHomeId==="OTHER"?[]:getFHContacts(caseData.funeralHomeId);
+      const fdTo=fdMail(caseData.funeralHomeId,"pacemaker");
       const to=["info@mortuarysupport.com.au",...fdTo].join(",");
       const subj=encodeURIComponent("Pacemaker Removal Certificate — "+caseData.firstName+" "+caseData.lastName);
       const body=encodeURIComponent((caseData.funeralHomeName?"Hi "+caseData.funeralHomeName+" Team,\n\n":"")+"Pacemaker removed for "+caseData.firstName+" "+caseData.lastName+".\nCase: "+caseData.caseRef+"\nDate: "+fmt(certDate)+"\nBy: "+displayName+"\n\nCertificate saved to case record.\n\nThe Team at Mortuary Support | Lumière\nPh: 02 8814 5500");
@@ -3503,7 +3507,7 @@ function MortuaryFlow({user,cases,onUpdateCase,onBack}) {
       if(window.confirm("Are you sure this case is finished?")){
         const firstTime=c.prepStatus!=="completed";
         await upd(c.id,{prepStatus:"completed"});
-        const fhContacts=c.funeralHomeId==="OTHER"?[]:getFHContacts(c.funeralHomeId);
+        const fhContacts=fdMail(c.funeralHomeId,"ready");
         const to=[MORTUARY_EMAIL,...fhContacts].join(",");
         const subj=encodeURIComponent(`T/L ${c.firstName} ${c.lastName} is now ready for departure`);
         let noteLines=[];try{const nn=await sb(`second_notes?select=answers,funeral_home_id&case_id=eq.${c.id}&order=submitted_at.desc&limit=1`);if(nn?.[0])noteLines=noteCheckLines(nn[0].funeral_home_id,nn[0].answers);}catch(e){}
@@ -4253,7 +4257,7 @@ function RequestsView({user,onBack}){
   const [tab,setTab]=useState(isAdmin?"new":"mine"),[open,setOpen]=useState(null),[reply,setReply]=useState("");
   async function refresh(){try{setList(await loadRequests());}catch(e){setErr("Couldn't load requests: "+(e.message||e));}}
   useEffect(()=>{refresh();},[]);
-  const fdTo=fhId=>fhId&&fhId!=="OTHER"&&typeof getFHContacts==="function"?getFHContacts(fhId):[];
+  const fdTo=fhId=>fdMail(fhId,"requests");
   async function submit(){
     if(text.trim().length<5)return alert("Please describe what you need.");
     setBusy(true);
@@ -4450,6 +4454,46 @@ const ARR_FIELDS=[
   ["Family contact",[["nokName","Name"],["nokRel","Relationship"],["nokPhone","Phone"],["nokEmail","Email"],["nokAddress","Address"]]],
   ["Other details",[["religion","Religion"],["occupation","Occupation"],["maritalStatus","Marital status"],["countryOfBirth","Country of birth"],["parent1","Parent 1"],["parent2","Parent 2"],["mccdIssued","MCCD issued"],["coroner","Coroner case"],["arranger","Arranger"],["caseNumber","Arrangement case no."]]],
 ];
+// ── ✉️ EMAIL SETTINGS (Admin): which automatic emails each funeral director gets ──
+function EmailSettingsView({user,onBack}){
+  const [prefs,setPrefs]=useState(null),[saved,setSaved]=useState(""),[q,setQ]=useState("");
+  useEffect(()=>{loadFdEmailPrefs(p=>sb(p)).then(p=>setPrefs({...p}));},[]);
+  const homes=FUNERAL_HOMES.filter(f=>f.id!=="OTHER"&&(f.contacts||[]).length).sort((a,b)=>a.name.localeCompare(b.name)).filter(f=>!q||f.name.toLowerCase().includes(q.toLowerCase()));
+  const on=(fh,k)=>!(prefs?.[fh]&&prefs[fh][k]===false);
+  async function store(np,msg){
+    setPrefs(np);setFdEmailPrefs(np);setSaved("Saving…");
+    try{await sb(`app_settings?on_conflict=key`,{method:"POST",body:JSON.stringify({key:FD_PREFS_KEY,value:JSON.stringify(np),updated_at:new Date().toISOString()}),prefer:"resolution=merge-duplicates,return=representation"});setSaved("✓ Saved");logActivity(user,"✉️ EMAIL SETTINGS",msg,"","");}
+    catch(e){setSaved("Couldn't save — try again");}
+  }
+  function setOne(fh,k,v){const row={...(prefs[fh]||{})};if(v)delete row[k];else row[k]=false;const np={...prefs,[fh]:row};if(!Object.keys(row).length)delete np[fh];const name=(FUNERAL_HOMES.find(f=>f.id===fh)||{}).name;store(np,`${name}: ${FD_EMAIL_TYPES.find(x=>x[0]===k)[1]} ${v?"ON":"OFF"}`);}
+  function setRow(fh,v){const np={...prefs};if(v)delete np[fh];else np[fh]=Object.fromEntries(FD_EMAIL_TYPES.map(x=>[x[0],false]));store(np,`${(FUNERAL_HOMES.find(f=>f.id===fh)||{}).name}: all ${v?"ON":"OFF"}`);}
+  const offCount=fh=>FD_EMAIL_TYPES.filter(x=>!on(fh,x[0])).length;
+  return(<div className="max-w-6xl mx-auto px-4 py-6">
+    <button onClick={onBack} className="w-full mb-6 py-3 rounded-2xl border-2 border-gray-300 font-black uppercase text-gray-700">← Back to home</button>
+    <div className="flex items-end justify-between gap-3 flex-wrap mb-2"><h1 className="text-2xl font-black">✉️ Email Settings</h1><span className={"text-sm font-black "+(saved.startsWith("✓")?"text-green-700":"text-gray-500")}>{saved}</span></div>
+    <p className="text-sm text-gray-500 mb-4">Choose which automatic emails each funeral director gets. Untick to stop that email to them. Copies to info@ still go out, and the manual Resend buttons always send. Changes save straight away.</p>
+    <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search funeral homes…" className="w-full sm:w-80 border-2 border-gray-200 rounded-xl px-3 py-2 mb-4 focus:border-gray-900 outline-none"/>
+    {!prefs?<p className="text-gray-400 py-8 text-center">Loading…</p>:
+    <div className="overflow-auto max-h-[72vh] border-2 border-gray-200 rounded-2xl bg-white">
+      <table className="text-sm w-full">
+        <thead className="sticky top-0 z-20"><tr className="bg-gray-900 text-white">
+          <th className="text-left px-3 py-2 sticky left-0 bg-gray-900 z-10 min-w-[190px]">Funeral home</th>
+          {FD_EMAIL_TYPES.map(([k,l,d])=><th key={k} title={d} className="px-2 py-2 text-[10px] font-black uppercase leading-tight align-bottom min-w-[78px]">{l}</th>)}
+          <th className="px-2 py-2 text-[10px] font-black uppercase">All</th>
+        </tr></thead>
+        <tbody>{homes.map((f,i)=>{const off=offCount(f.id);return(
+          <tr key={f.id} className={(i%2?"bg-gray-50":"bg-white")+(off?" ":"")}>
+            <td className={"px-3 py-2 sticky left-0 z-10 "+(i%2?"bg-gray-50":"bg-white")}><div className="font-black">{f.name}</div><div className="text-[11px] text-gray-400 truncate max-w-[220px]">{(f.contacts||[]).join(", ")}</div>{off>0&&<div className="text-[11px] font-black text-red-700">{off} off</div>}</td>
+            {FD_EMAIL_TYPES.map(([k,l])=>{const v=on(f.id,k);return(
+              <td key={k} className="text-center px-1 py-2"><button type="button" onClick={()=>setOne(f.id,k,!v)} aria-label={`${l} for ${f.name}: ${v?"on":"off"}`} className={"w-9 h-9 rounded-lg border-2 font-black text-base "+(v?"bg-green-600 border-green-600 text-white":"bg-white border-red-300 text-red-500")}>{v?"✓":"✕"}</button></td>);})}
+            <td className="text-center px-2 py-2 whitespace-nowrap"><button type="button" onClick={()=>setRow(f.id,true)} className="text-[11px] font-black underline text-green-700 mr-2">All on</button><button type="button" onClick={()=>setRow(f.id,false)} className="text-[11px] font-black underline text-red-700">All off</button></td>
+          </tr>);})}</tbody>
+      </table>
+    </div>}
+    <p className="text-xs text-gray-400 mt-3">Staff Brief emails aren't listed: they go to the person who wrote the brief, by their choice.</p>
+  </div>);
+}
+
 function ArrangementsView({user,onBack}){
   const isFD=user?.role==="fd";
   const [fh,setFh]=useState(isFD?user.funeralHomeId:ARR_FHS[0]);
@@ -5069,7 +5113,7 @@ function CheckOutFlow({user,cases,onUpdateCase,onBack}) {
       onUpdateCase(selCase.id,{checkedOut:true,checkout:coData,status:"pending-lock"});
       // MSS NSNA: email Leura the link to sign the Certificate of Cremation
       fetch("/api/crem",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"request",caseId:selCase.id,by:user?.name})}).then(r=>r.json()).then(j=>{if(j?.to)logActivity(user,"CREM CERT REQUESTED",`Leura signing link sent for ${selCase.firstName} ${selCase.lastName}`,selCase.caseRef,selCase.id);}).catch(()=>{});
-      const fhContacts=selCase.funeralHomeId==="OTHER"?[]:getFHContacts(selCase.funeralHomeId);
+      const fhContacts=fdMail(selCase.funeralHomeId,"departed");
       const to=[MORTUARY_EMAIL,...fhContacts].join(",");
       const subj=encodeURIComponent(`T/L ${selCase.firstName} ${selCase.lastName} has departed MSS`);
       const body=encodeURIComponent(buildCheckOutEmail(selCase,coData));
@@ -5158,7 +5202,7 @@ function CheckOutFlow({user,cases,onUpdateCase,onBack}) {
                   if(!quiet) fetch("/api/crem",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"request",caseId:c.id,by:user?.name})}).then(r=>r.json()).then(j=>{if(j?.to)logActivity(user,"CREM CERT REQUESTED",`Leura signing link sent for ${c.firstName} ${c.lastName}`,c.caseRef,c.id);}).catch(()=>{});
                   logActivity(user,"🚐 CHECK OUT",(quiet?"Bulk checked out (no emails) ":"Bulk checked out ")+c.firstName+" "+c.lastName,c.caseRef,c.id);
                   if(quiet){out.push({id:c.id,name:`${c.firstName} ${c.lastName}`,ok:true,quiet:true});continue;}
-                  const to=[MORTUARY_EMAIL,...(c.funeralHomeId==="OTHER"?[]:getFHContacts(c.funeralHomeId))].join(",");
+                  const to=[MORTUARY_EMAIL,...fdMail(c.funeralHomeId,"departed")].join(",");
                   const mail=await sendAppEmail(to,`T/L ${c.firstName} ${c.lastName} has departed MSS`,buildCheckOutEmail(c,coData)).catch(()=>false);
                   out.push({id:c.id,name:`${c.firstName} ${c.lastName}`,ok:true,mail:!!mail});
                 }catch(err){out.push({id:c.id,name:`${c.firstName} ${c.lastName}`,ok:false,err:err.message||String(err)});}
@@ -6166,7 +6210,7 @@ function AshesRegister({user,cases,onBack}){
       saved.forEach(sc=>{const fh=FUNERAL_HOMES.find(f=>(sc.funeralHomeId&&f.id===sc.funeralHomeId)||f.name===(sc.funeralHomeName||selFH));const k=fh?.id||"none";(byFH[k]=byFH[k]||{fh,recs:[]}).recs.push(sc);});
       const notSent=[];
       if(emailFD)for(const {fh,recs} of Object.values(byFH)){
-        const contacts=fh&&fh.id!=="OTHER"?fh.contacts||[]:[];
+        const contacts=fh?fdMail(fh.id,"ashes"):[];
         if(!contacts.length){notSent.push(...recs.map(r=>`${r.firstName} ${r.lastName}`));continue;}
         const m=buildAshesEmail(fh.name,recs,ashLoc,checkInDate);
         if(await sendAppEmail([MORTUARY_EMAIL,...contacts].join(","),m.subject,m.text))logActivity(user,"ASHES EMAIL SENT",`${m.subject} → ${fh.name}`,recs.map(r=>r.caseRef).join(", "),"");
@@ -8193,7 +8237,7 @@ function CalendarView({user,cases,calendarBookings,onAddBooking,onUpdateBooking,
       }
       // Email the funeral director (only) a confirmation with the details
       if((!wasEdit||changed)&&fhId&&fhId!=="OTHER"){
-        const to=getFHContacts(fhId);
+        const to=fdMail(fhId,"room");
         if(to.length){
           const cx=careType==="in-care"?cases.find(c=>c.id===selCaseId):null;
           const deceased=cx?`${cx.firstName||""} ${cx.lastName||""}`.trim()+(cx.caseRef?` (${cx.caseRef})`:""):notInCareRef.trim();
@@ -8725,6 +8769,7 @@ export default function App() {
   const [vehicleBookings,setVehicleBookings]=useState([]);
   const [loading,setLoading]=useState(true);
   const [user,setUser]=useState(null);
+  useEffect(()=>{loadFdEmailPrefs(p=>sb(p));},[user?.role]);
   // Staff Brief reminders / "everyone has answered" emails: checked when staff use Lumière (at most every 20 min per device) and by the daily cron
   useEffect(()=>{if(!user)return;try{const k="briefcheck_at",last=+localStorage.getItem(k)||0;if(Date.now()-last<20*60*1000)return;localStorage.setItem(k,String(Date.now()));}catch(e){}fetch("/api/brief-check").catch(()=>{});},[user?.role]);
   const coffinRunAt=useRef(0);
@@ -8863,6 +8908,7 @@ export default function App() {
   if(action==="leuracerts"&&(isAdmin||isMSS)) return wrap(<LeuraCertsView user={user} cases={liveCases} onBack={()=>setAction(null)}/>);
   if(action==="coffins"&&isAdmin) return wrap(<CoffinsView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
   if(action==="nsnalabels"&&(isAdmin||isMSS)) return wrap(<NsnaLabelsView user={user} cases={liveCases} onUpdateCase={handleUpdateCase} onBack={()=>setAction(null)}/>);
+  if(action==="emailsettings"&&isAdmin) return wrap(<EmailSettingsView user={user} onBack={()=>setAction(null)}/>);
   if(action==="arrangements"&&(isAdmin||(user?.role==="fd"&&ARR_FHS.includes(user?.funeralHomeId)))) return wrap(<ArrangementsView user={user} onBack={()=>setAction(null)}/>);
   if(action==="staffbrief"&&(isAdmin||(user?.role==="fd"&&BRIEF_FHS.includes(user?.funeralHomeId)))) return wrap(<StaffBriefView user={user} cases={isAdmin?liveCases:liveCases.filter(c=>c.funeralHomeId===user.funeralHomeId)} onBack={()=>setAction(null)}/>);
   if(action==="requests"&&(isAdmin||isMSS||user?.role==="fd")) return wrap(<RequestsView user={user} onBack={()=>setAction(null)}/>);

@@ -4,6 +4,7 @@
 //   POST {action:"complete", t, path, filename, doctor, note} -> files the Dr Ref and tells the FD + MSS
 import { textToHtml, wrapHtml } from "./_emailHtml.js";
 import FUNERAL_HOMES from "./_funeralHomes.js";
+import { fdEmailOn } from "./_emailPrefs.js";
 const SUPABASE_URL = "https://qhazwfbhbelpcfwczjdb.supabase.co";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFoYXp3ZmJoYmVscGNmd2N6amRiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA4ODQ1MTEsImV4cCI6MjA5NjQ2MDUxMX0.2xg7Kj56r7n_x2nZxbttqZU6Rly6ZSSnpuequpyihBo";
 const BUCKET = "Case-documents";
@@ -95,7 +96,7 @@ ${updated ? "<p><b>This is an updated request: the documents have changed since 
       await sb(`second_notes?id=eq.${n.id}`, { method: "PATCH", body: JSON.stringify({ answers }) });
       if (n.case_id) await fetch(`${SUPABASE_URL}/storage/v1/object/copy`, { method: "POST", headers: H, body: JSON.stringify({ bucketId: BUCKET, sourceKey: path, destinationKey: `${n.case_id}/${Date.now()}_DR_REF.${path.split(".").pop()}` }) }).catch(() => {});
       const fh = FUNERAL_HOMES.find(f => f.id === n.funeral_home_id) || {};
-      const to = [...new Set([INFO, ...(fh.contacts || [])])];
+      const to = [...new Set([INFO, ...((await fdEmailOn(SUPABASE_URL, SUPABASE_KEY, n.funeral_home_id, "drref")) ? (fh.contacts || []) : [])])];
       const text = approved
         ? `Hi ${n.funeral_home_name} Team,\n\nThe Dr Ref for ${nameOf(a)}${n.case_ref ? " (" + n.case_ref + ")" : ""} has been APPROVED by ${doctor}.\n\nApproved: ${when(now)}${note ? "\nNote: " + note : ""}\n\nThe Medical Referee's Cremation Permit is attached${n.case_id ? " and saved to the case documents in Lumière" : ""}.\n\nThe Team at Mortuary Support | Lumière\nPhone: 02 8814 5500\nEmail: ${INFO}`
         : `Hi ${n.funeral_home_name} Team,\n\nThe Dr Ref for ${nameOf(a)}${n.case_ref ? " (" + n.case_ref + ")" : ""} has been received from ${DRREF_NAME}.\n\nUploaded by: ${doctor} on ${when(now)}${note ? "\nNote: " + note : ""}\n\nThe Dr Ref is attached${n.case_id ? " and saved to the case documents in Lumière" : ""}.\n\nThe Team at Mortuary Support | Lumière\nPhone: 02 8814 5500\n${INFO}`;

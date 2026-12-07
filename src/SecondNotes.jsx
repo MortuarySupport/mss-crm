@@ -26,6 +26,7 @@ function resolveForms(raw) {
 const FORMS = resolveForms(RAW_FORMS);
 import TimeButtons from "./TimeButtons.jsx";
 import { arrangementToNote } from "./arrangement.js";
+import { fdEmailOn } from "./emailPrefs.js";
 const ARR_FHS = ["FH13", "FH11", "FH09", "FH18", "FH06"];
 import { NamePlateEditor, defaultPlate, plateNameProblem, plateImagePng, plateHasWording } from "./namePlate.jsx";
 
@@ -869,7 +870,7 @@ export default function SecondNotes({ user, cases, onUpdateCase, onBack, api }) 
         const c = note.case_id ? cases.find(x => x.id === note.case_id) : null;
         const m = noteAcceptedEmail({ ...note, ...upd }, { fh, c, acceptedBy: user?.name, form: FORMS[note.funeral_home_id] });
         const nm = String(note.deceased_name || "2nd_Note").replace(/[^\p{L}\p{N}]+/gu, "_");
-        const ok = await fetch("/api/send-email", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: [...fh.contacts, "info@mortuarysupport.com.au"], subject: m.subject, text: m.text, attachments: note.pdf_path ? [{ filename: `2nd_Note_${nm}.pdf`, path: pubUrl(note.pdf_path) }] : [] }) }).then(r => r.ok).catch(() => false);
+        const ok = await fetch("/api/send-email", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: [...(fdEmailOn(note.funeral_home_id, "noteAccepted") ? fh.contacts : []), "info@mortuarysupport.com.au"], subject: m.subject, text: m.text, attachments: note.pdf_path ? [{ filename: `2nd_Note_${nm}.pdf`, path: pubUrl(note.pdf_path) }] : [] }) }).then(r => r.ok).catch(() => false);
         if (ok) logActivity(user, "2ND NOTE EMAIL SENT", `${m.subject} → ${fh.name}`, note.case_ref || "", note.case_id || "");
         else alert("Accepted, but the email to the funeral director couldn't be sent. Please let them know.");
       }
