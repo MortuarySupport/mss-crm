@@ -8526,13 +8526,47 @@ function CoffinCheckIn({cases,onUpdateCase,onBack}){
   </div></div></div>);
 }
 
+// Quick reference beside the home buttons (wide screens only)
+const KIOSK_CHEAT={
+  in:{title:"✅ Check In",steps:[
+    ["Start","CHECK IN › Transfer Team › tap the funeral director. Started on the road? PART CHECK IN."],
+    ["Paperwork","Tap MCCD / BO / VOD / LE › 📷 Scan › Use page › Save & read. Can't scan? 📤 Upload or ✍️ Manual."],
+    ["Check details","Name · DOB · DOD · Sex against the paperwork and ID tag. Transferred from, size, fridge, weight."],
+    ["Infectious & pacemaker","Infectious starts on NO (red): tap YES if infectious. Pacemaker: YES / NO."],
+    ["💍 Valuables","NIL VALS or VALS: list each item, count and colour. Hand to MSS staff / valuables bag."],
+    ["Finish (both)","SUBMIT › ✓ CONFIRM CHECK IN › 🏷️ PRINT TAGS: Body Bag label on the bag, Sleeve label on the paperwork."],
+  ],warn:"Never leave a deceased without checking in."},
+  out:{title:"📦 Check Out",steps:[
+    ["Start","CHECK OUT › Driver / Transfer Team › tap the funeral director › tap the deceased."],
+    ["ID tag & name plate","Name, DOB, DOD and case number MUST match the ID tag. The name plate picture MUST match the coffin."],
+    ["Pacemaker","⚠ Pacemaker not removed? STOP. Do not take them to a crematorium. Call MSS."],
+    ["Checklist","Name plate · ID tag · Collect paperwork · Erase from board · Valuables (or ✓ CHECK ALL)."],
+    ["💍 Valuables","Collected by Driver (check against the bag and sign) · by Funeral Director · or Remaining at MSS."],
+    ["Finish","Destination › print your name › sign › ✓ SUBMIT › ✓ CONFIRM CHECK OUT."],
+  ],warn:"Doesn't match? Don't take them. Call MSS."},
+};
+function KioskCheat({k}){const c=KIOSK_CHEAT[k];const th=k==="in"?{bg:"#f0fdf4",bd:"#bbf7d0",dot:"#15803d",line:"#dcfce7"}:{bg:"#fef2f2",bd:"#fecaca",dot:"#b91c1c",line:"#fee2e2"};return(
+  <div className="kiosk-cheat" style={{background:th.bg,border:"2px solid "+th.bd,borderRadius:"16px",padding:"18px 18px 14px",fontFamily:"inherit"}}>
+    <div style={{fontSize:"15px",fontWeight:900,letterSpacing:"2px",textTransform:"uppercase",color:"#111827",marginBottom:"10px"}}>{c.title}</div>
+    <ol style={{listStyle:"none",margin:0,padding:0}}>{c.steps.map(([h,d],i)=>(
+      <li key={h} style={{display:"flex",gap:"10px",padding:"7px 0",borderTop:i?"1px solid "+th.line:"none"}}>
+        <span style={{flex:"0 0 22px",height:"22px",borderRadius:"50%",background:th.dot,color:"#fff",fontSize:"12px",fontWeight:900,display:"flex",alignItems:"center",justifyContent:"center"}}>{i+1}</span>
+        <span style={{fontSize:"12.5px",lineHeight:1.4,color:"#374151"}}><b style={{color:"#111827",display:"block",textTransform:"uppercase",fontSize:"11px",letterSpacing:"1px"}}>{h}</b>{d}</span>
+      </li>))}</ol>
+    <div style={{marginTop:"8px",background:"#ffffff",border:"1.5px solid #fca5a5",color:"#991b1b",borderRadius:"10px",padding:"8px 10px",fontSize:"12px",fontWeight:800}}>⚠ {c.warn}</div>
+    <div style={{marginTop:"8px",fontSize:"11px",color:"#6b7280",textAlign:"center"}}>Help · 02 8814 5500</div>
+  </div>);}
+
 function KioskHome({onCheckIn,onCheckOut,onCoffin,onLogin}){
   return(
     <div style={{minHeight:"100vh",background:"#f9fafb",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"flex-start",padding:"48px 24px 24px"}}>
+      <style>{`.kiosk-row{display:flex;align-items:flex-start;justify-content:center;gap:28px;width:100%}.kiosk-side{flex:0 0 300px;display:none}@media(min-width:1180px){.kiosk-side{display:block}}`}</style>
       <div style={{marginBottom:"32px",textAlign:"center"}}>
         <MSSLogo size="lg"/>
         <p style={{color:"#9ca3af",fontSize:"12px",fontWeight:"700",letterSpacing:"3px",textTransform:"uppercase",marginTop:"12px"}}>Mortuary Support Services</p>
       </div>
+      <div className="kiosk-row">
+      <div className="kiosk-side"><KioskCheat k="in"/></div>
       <div style={{width:"100%",maxWidth:"560px",display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:"16px"}}>
         {[
           {label:"CHECK IN",icon:"✅",onClick:onCheckIn,bg:"#374151",fg:"#ffffff"},
@@ -8545,6 +8579,8 @@ function KioskHome({onCheckIn,onCheckOut,onCoffin,onLogin}){
             <span>{b.label}</span>
           </button>
         ))}
+      </div>
+      <div className="kiosk-side"><KioskCheat k="out"/></div>
       </div>
       <p style={{color:"#d1d5db",fontSize:"11px",letterSpacing:"1px",textTransform:"uppercase",marginTop:"48px"}}>Lumière CRM</p>
     </div>
