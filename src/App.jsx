@@ -4991,9 +4991,14 @@ const padKey=code=>"sigpad_"+code;
 async function padGet(code){try{const r=await sb(`app_settings?key=eq.${padKey(code)}&select=value,updated_at`,{cache:"no-store"});return r?.[0]?JSON.parse(r[0].value):null;}catch(e){return null;}}
 async function padPut(code,v){await sb(`app_settings?on_conflict=key`,{method:"POST",body:JSON.stringify({key:padKey(code),value:JSON.stringify(v),updated_at:new Date().toISOString()}),prefer:"resolution=merge-duplicates,return=representation"});}
 const padCode=()=>{try{return localStorage.getItem("sigpad_code")||"";}catch(e){return "";}};
-function PadButton({title,onImage,big}){
-  const [code,setCode]=useState(padCode()),[wait,setWait]=useState(null),[pair,setPair]=useState(false);
+function PadButton({title,onImage,big,auto}){
+  const [code,setCode]=useState(padCode()),[wait,setWait]=useState(null),[pair,setPair]=useState(false),[got,setGot]=useState(false);
   const live=React.useRef(true);useEffect(()=>()=>{live.current=false;},[]);
+  // Auto: send to the iPad as soon as this signature box is on screen (once; the button re-sends)
+  const box=React.useRef(null),autoSent=React.useRef(false);
+  useEffect(()=>{if(!auto||!padCode()||!box.current||typeof IntersectionObserver==="undefined")return;
+    const io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)&&!autoSent.current){autoSent.current=true;send();io.disconnect();}},{threshold:0.6});
+    io.observe(box.current);return()=>io.disconnect();},[auto]);
   async function send(){
     const c=padCode();if(!c){setPair(true);return;}
     const id=Math.random().toString(36).slice(2,10);setWait(id);
@@ -5003,16 +5008,16 @@ function PadButton({title,onImage,big}){
       await new Promise(r=>setTimeout(r,1200));
       const v=await padGet(c);
       if(!v||v.id!==id){setWait(null);return;}
-      if(v.state==="done"&&v.image){setWait(null);onImage(v.image);padPut(c,{id,state:"idle"}).catch(()=>{});return;}
+      if(v.state==="done"&&v.image){setWait(null);setGot(true);onImage(v.image);padPut(c,{id,state:"idle"}).catch(()=>{});return;}
       if(v.state==="cancel"){setWait(null);return;}
     }
     setWait(null);
   }
   function cancel(){const c=padCode();setWait(null);if(c)padPut(c,{id:"x",state:"idle"}).catch(()=>{});}
   function makeCode(){const c=String(Math.floor(1000+Math.random()*9000));try{localStorage.setItem("sigpad_code",c);}catch(e){}setCode(c);}
-  return(<div className="mt-2">
-    {wait?<div className="flex items-center gap-3 bg-blue-50 border-2 border-blue-300 rounded-xl px-3 py-2"><span className="text-sm font-black text-blue-900">📱 Waiting for the signature on the iPad (code {padCode()})…</span><button type="button" onClick={cancel} className="text-xs font-black underline text-blue-900">Cancel</button></div>
-    :<button type="button" onClick={send} className={big?"w-full py-4 rounded-xl bg-blue-700 text-white text-base font-black uppercase":"px-3 py-2 rounded-xl border-2 border-blue-700 text-blue-800 text-xs font-black uppercase"}>📱 Sign on the iPad</button>}
+  return(<div className="mt-2" ref={box}>
+    {wait?<div className="flex items-center gap-3 bg-blue-50 border-2 border-blue-300 rounded-xl px-3 py-2"><span className="text-sm font-black text-blue-900">📱 Ready on the iPad — waiting for the signature (code {padCode()})…</span><button type="button" onClick={cancel} className="text-xs font-black underline text-blue-900">Cancel</button></div>
+    :<button type="button" onClick={send} className={big?"w-full py-4 rounded-xl bg-blue-700 text-white text-base font-black uppercase":"px-3 py-2 rounded-xl border-2 border-blue-700 text-blue-800 text-xs font-black uppercase"}>{got?"📱 Sign again on the iPad":auto?"📱 Send to the iPad again":"📱 Sign on the iPad"}</button>}
     {big&&!wait&&<p className="text-[11px] text-gray-400 mt-1">This computer uses the iPad for signatures (code {code}). <button type="button" onClick={()=>{if(window.confirm("Stop using the iPad on this computer? Signatures will be drawn on screen instead.")){try{localStorage.removeItem("sigpad_code");}catch(e){}location.reload();}}} className="underline">Unpair</button></p>}
     {pair&&<div className="mt-2 bg-white border-2 border-gray-900 rounded-xl p-3 text-sm">
       <p className="font-black mb-1">Pair the iPad (once)</p>
@@ -5131,21 +5136,23 @@ function SignaturePad({onSave,title}) {
 
   return (
     <div>
+      {padOnly&&<div className="mb-2"><PadButton title={title} onImage={fromPad} big auto/></div>}
       <div className="border-2 border-gray-300 rounded-xl overflow-hidden bg-white relative">
         <canvas ref={canvasRef} width={500} height={150}
           className={"w-full touch-none "+(padOnly?"":"cursor-crosshair")}
           {...(padOnly?{}:{onMouseDown:startDraw,onMouseMove:draw,onMouseUp:endDraw,onMouseLeave:endDraw,onTouchStart:startDraw,onTouchMove:draw,onTouchEnd:endDraw})}/>
         {!hasSignature && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-            <p className="text-gray-300 font-bold uppercase text-sm">{padOnly?"The signature from the iPad appears here":"Sign here with your finger"}</p>
+            {padOnly?<div className="text-center"><div className="text-5xl leading-none text-blue-300">⬆</div><p className="text-blue-300 font-black uppercase text-sm mt-1">Please sign on the iPad</p><p className="text-gray-300 font-bold uppercase text-[11px] mt-0.5">The signature appears here</p></div>
+            :<p className="text-gray-300 font-bold uppercase text-sm">Sign here with your finger</p>}
           </div>
         )}
       </div>
       <div className="flex justify-between items-center mt-2">
-        <p className="text-xs text-gray-400 font-bold uppercase">{padOnly?"Sign on the iPad":"Draw your signature above"}</p>
+        <p className="text-xs text-gray-400 font-bold uppercase">{padOnly?(hasSignature?"✓ Signed on the iPad":""):"Draw your signature above"}</p>
         {hasSignature && <button onClick={clear} className="text-xs font-black text-red-400 hover:text-red-600 uppercase">Clear</button>}
       </div>
-      <PadButton title={title} onImage={fromPad} big={padOnly}/>
+      {!padOnly&&<PadButton title={title} onImage={fromPad}/>}
     </div>
   );
 }
@@ -6416,7 +6423,7 @@ function AshesRegister({user,cases,onBack}){
         <div className="flex items-center justify-between mt-1">
           {hasSig?<button type="button" onClick={clearSig} className="text-xs font-black text-red-400 uppercase">Clear</button>:<p className="text-xs text-gray-400">Draw signature above</p>}
         </div>
-        <PadButton big={!!padCode()} title="Ashes register — please sign" onImage={img=>{const c=canvasRef.current;if(!c)return;const im=new Image();im.onload=()=>{const g=c.getContext("2d");g.clearRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);const d=c.toDataURL();savedImageRef.current=d;setSigData(d);setHasSig(true);};im.src=img;}}/>
+        <PadButton big={!!padCode()} auto={!!padCode()} title="Ashes register — please sign" onImage={img=>{const c=canvasRef.current;if(!c)return;const im=new Image();im.onload=()=>{const g=c.getContext("2d");g.clearRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);const d=c.toDataURL();savedImageRef.current=d;setSigData(d);setHasSig(true);};im.src=img;}}/>
       </div>
     );
   }
