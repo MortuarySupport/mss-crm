@@ -2445,7 +2445,7 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
 
           {padCode()&&!completing?.prep?.checkInSig&&<div className={s.card}>
             <p className={s.section}>SIGN OFF — ON THE IPAD</p>
-            <SignaturePad title={`Check-in — ${String(form.lastName||"").toUpperCase()}${form.firstName?", "+form.firstName:""}: please sign`} onSave={sig=>setF("ciSig",sig)}/>
+            <SignaturePad title={(form.lastName||form.firstName)?`Check-in — ${String(form.lastName||"").toUpperCase()}${form.lastName&&form.firstName?", ":""}${form.firstName||""}: please sign`:"Check-in — please sign"} onSave={sig=>setF("ciSig",sig)}/>
             {errors.ciSig&&<p className="text-red-500 text-xs mt-1">{errors.ciSig}</p>}
           </div>}
 
@@ -5004,6 +5004,10 @@ function PadButton({title,onImage,big,auto}){
   // Leaving this screen (another screen, log in/out, tab closed): take the request off the iPad
   const withdraw=()=>{const c=padCode(),id=cur.current;if(!c||!id)return;cur.current=null;
     try{fetch(`${SUPABASE_URL}/rest/v1/app_settings?on_conflict=key`,{method:"POST",keepalive:true,headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY,"Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({key:padKey(c),value:JSON.stringify({id,state:"idle"}),updated_at:new Date().toISOString()})}).catch(()=>{});}catch(e){}};
+  // Details typed on the computer while the iPad is waiting: update the name on the iPad
+  useEffect(()=>{const c=padCode(),id=cur.current;if(!c||!id||!wait)return;
+    const t=setTimeout(async()=>{const v=await padGet(c);if(v&&v.id===id&&v.state==="request"&&v.title!==title&&cur.current===id)padPut(c,{...v,title:title||"Please sign"}).catch(()=>{});},700);
+    return()=>clearTimeout(t);},[title,wait]);
   useEffect(()=>{window.addEventListener("pagehide",withdraw);return()=>{window.removeEventListener("pagehide",withdraw);live.current=false;withdraw();};},[]);
   // Auto: send to the iPad as soon as this signature box is on screen (once; the button re-sends)
   const box=React.useRef(null),autoSent=React.useRef(false);
@@ -5048,7 +5052,7 @@ export function SigPadPage(){
   useEffect(()=>{let lock;(async()=>{try{lock=await navigator.wakeLock?.request("screen");}catch(e){}})();return()=>{try{lock?.release();}catch(e){}};},[]);
   useEffect(()=>{if(!code)return;let stop=false;
     (async function loop(){while(!stop){const v=await padGet(code);
-      if(v&&v.state==="request"&&Date.now()-Date.parse(v.at)<10*60*1000){setReq(r=>r&&r.id===v.id?r:(setSent(false),setHas(false),v));}
+      if(v&&v.state==="request"&&Date.now()-Date.parse(v.at)<10*60*1000){setReq(r=>r&&r.id===v.id?(r.title===v.title?r:{...r,title:v.title}):(setSent(false),setHas(false),v));}
       else if(!sentRef.current)setReq(null);
       await new Promise(r=>setTimeout(r,document.hidden?5000:1500));}})();
     return()=>{stop=true;};},[code]);
