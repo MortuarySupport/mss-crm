@@ -2089,6 +2089,7 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
     if(!form.nilVals&&!form.vals) e.valuables="Please select NIL VALS or VALS";
     if(form.vals&&!form.valsText.trim()) e.valuables="Please describe the valuables";
     if(!isFD&&selFH==="OTHER"&&otherFHName.trim().length<4) e.otherFHName="Min 4 characters";
+    if(padCode()&&!form.ciSig&&!completing?.prep?.checkInSig) e.ciSig="Signature required — sign on the iPad";
     return e;
   }
 
@@ -2127,7 +2128,7 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
     const fhName=fhId==="OTHER"?otherFHName:FUNERAL_HOMES.find(f=>f.id===fhId)?.name||"";
     const age=calcAge(form.dob,form.dod);
     const nowIso=new Date().toISOString();
-    const partInfo=part?{at:nowIso,by:user?.role==="guest"?(form.transferredBy||"Guest"):user.name,form:{...form,checkInDocs:undefined},docs:(form.checkInDocs||[]).map(d=>({label:d.label,name:d.name})),selFH,otherFHName,checkinRole,noDeathDoc,ciManual}:completing?{at:completing.prep?.partCheckIn?.at,by:completing.prep?.partCheckIn?.by}:null;
+    const partInfo=part?{at:nowIso,by:user?.role==="guest"?(form.transferredBy||"Guest"):user.name,form:{...form,checkInDocs:undefined,ciSig:undefined},docs:(form.checkInDocs||[]).map(d=>({label:d.label,name:d.name})),selFH,otherFHName,checkinRole,noDeathDoc,ciManual}:completing?{at:completing.prep?.partCheckIn?.at,by:completing.prep?.partCheckIn?.by}:null;
     const record={
       id:completing?completing.id:genId(),caseRef,firstName:form.firstName,lastName:form.lastName,
       dob:form.dob,dod:form.dod,sex:form.sex,ageAtDeath:age,
@@ -2138,7 +2139,7 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
       checkedInBy:user.name,checkedInRole:checkinRole,
       checkedInAt:new Date().toISOString(),
       status:part?"part":"active",prepStatus:"not-started",step:1,checkedOut:false,
-      prep:{...(completing?.prep||{}),infectious:form.infectious||completing?.prep?.infectious||"",...(form.lastAddress?{lastAddress:form.lastAddress,lastAddressFrom:form.lastAddressFrom||""}:{}),...(form.pacemaker?{pacemaker:true,pacemakerRemoved:completing?.prep?.pacemakerRemoved||"NO"}:{}),...(form.transferTime?{transferTime:form.transferTime}:{}),...(partInfo?{partCheckIn:partInfo}:{})},billable:completing?.billable||{},otherUsed:completing?.otherUsed||{},statusItems:completing?.statusItems||{},
+      prep:{...(completing?.prep||{}),infectious:form.infectious||completing?.prep?.infectious||"",...(form.lastAddress?{lastAddress:form.lastAddress,lastAddressFrom:form.lastAddressFrom||""}:{}),...(form.pacemaker?{pacemaker:true,pacemakerRemoved:completing?.prep?.pacemakerRemoved||"NO"}:{}),...(form.transferTime?{transferTime:form.transferTime}:{}),...(partInfo?{partCheckIn:partInfo}:{}),...(form.ciSig?{checkInSig:{image:form.ciSig,at:nowIso}}:{})},billable:completing?.billable||{},otherUsed:completing?.otherUsed||{},statusItems:completing?.statusItems||{},
     };
     try {
       if(completing){await updateCase(record.id,caseToDb(record));}
@@ -2441,6 +2442,12 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
             <Field label="Pacemaker Fitted"><div className="grid grid-cols-2 gap-2">{[[true,"⚠️ YES — PACEMAKER"],[false,"NO"]].map(([v,l])=><button key={l} type="button" onClick={()=>setF("pacemaker",v)} className={"py-3 rounded-xl border-2 font-black text-sm uppercase transition "+(!!form.pacemaker===v?(v?"bg-red-600 text-white border-red-600":"bg-gray-900 text-white border-gray-900"):"border-gray-200 text-gray-600 hover:border-gray-400")}>{l}</button>)}</div></Field>
             </Field>
           </div>
+
+          {padCode()&&!completing?.prep?.checkInSig&&<div className={s.card}>
+            <p className={s.section}>SIGN OFF — ON THE IPAD</p>
+            <SignaturePad title={`Check-in — ${String(form.lastName||"").toUpperCase()}${form.firstName?", "+form.firstName:""}: please sign`} onSave={sig=>setF("ciSig",sig)}/>
+            {errors.ciSig&&<p className="text-red-500 text-xs mt-1">{errors.ciSig}</p>}
+          </div>}
 
           <button onClick={submit} disabled={saving} className={`${s.btnDark} w-full text-lg py-4 disabled:opacity-40`}>{saving?"Saving…":part?"Save Part Check-In →":completing?"Complete Check-In →":"Submit Check-In →"}</button>
         </div>
@@ -4993,7 +5000,7 @@ async function padPut(code,v){await sb(`app_settings?on_conflict=key`,{method:"P
 const padCode=()=>{try{return localStorage.getItem("sigpad_code")||"";}catch(e){return "";}};
 function PadButton({title,onImage,big,auto}){
   const [code,setCode]=useState(padCode()),[wait,setWait]=useState(null),[pair,setPair]=useState(false),[got,setGot]=useState(false);
-  const live=React.useRef(true),cur=React.useRef(null);
+  const live=React.useRef(true),cur=React.useRef(null),titleRef=React.useRef(title);titleRef.current=title;
   // Leaving this screen (another screen, log in/out, tab closed): take the request off the iPad
   const withdraw=()=>{const c=padCode(),id=cur.current;if(!c||!id)return;cur.current=null;
     try{fetch(`${SUPABASE_URL}/rest/v1/app_settings?on_conflict=key`,{method:"POST",keepalive:true,headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY,"Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({key:padKey(c),value:JSON.stringify({id,state:"idle"}),updated_at:new Date().toISOString()})}).catch(()=>{});}catch(e){}};
@@ -5006,7 +5013,7 @@ function PadButton({title,onImage,big,auto}){
   async function send(){
     const c=padCode();if(!c){setPair(true);return;}
     const id=Math.random().toString(36).slice(2,10);setWait(id);cur.current=id;
-    try{await padPut(c,{id,state:"request",title:title||"Please sign",at:new Date().toISOString()});}catch(e){setWait(null);return alert("Couldn't reach the iPad — check the internet.");}
+    try{await padPut(c,{id,state:"request",title:titleRef.current||"Please sign",at:new Date().toISOString()});}catch(e){setWait(null);return alert("Couldn't reach the iPad — check the internet.");}
     const t0=Date.now();
     while(live.current&&Date.now()-t0<10*60*1000){
       await new Promise(r=>setTimeout(r,1200));
@@ -7510,7 +7517,7 @@ function RecordsView({user,cases,onUpdateCase}) {
             <CaseViewCard c={c} isAdmin={isAdmin} onSave={updates=>adminSaveCase(c,updates)} user={user} onFHChanged={u=>onUpdateCase(c.id,u)}/>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1 text-xs text-gray-500 mt-3">
               <span>In: <span className="text-gray-800 font-medium">{fmtDTDay(c.checkedInAt)}</span></span>
-              <span>By: <span className="text-gray-800 font-medium">{c.checkedInBy}</span></span>
+              <span>By: <span className="text-gray-800 font-medium">{c.checkedInBy}</span>{c.prep?.checkInSig?.image&&<a href={c.prep.checkInSig.image} target="_blank" rel="noreferrer" onClick={e=>{e.preventDefault();const w=window.open("");if(w)w.document.write('<title>Check-in signature</title><img src="'+c.prep.checkInSig.image+'" style="max-width:100%;border:1px solid #ddd">');}} className="ml-1 underline text-gray-800">✍ signature</a>}</span>
               {c.checkedOut&&<>{isAdmin?<CheckOutDateEdit c={c} onUpdateCase={onUpdateCase}/>:<span>Out: <span className="text-gray-800 font-medium">{fmtDTDay(c.checkout?.checkedOutAt)}</span></span>}<span>Signed: <span className="text-gray-800 font-medium">{c.checkout?.signedName}</span></span></>}
             </div>
             <DocumentSection caseId={c.id} filesDeletedAt={c.filesDeletedAt} backupFolder={c.backupFolder} funeralHomeName={c.funeralHomeName} lastName={c.lastName} dod={c.dod}/>
@@ -8768,7 +8775,7 @@ const KIOSK_CHEAT={
     ["Check details","Name · DOB · DOD · Sex against the paperwork and ID tag. Transferred from, size, fridge, weight."],
     ["Infectious & pacemaker","Infectious starts on NO (red): tap YES if infectious. Pacemaker: YES / NO."],
     ["💍 Valuables","NIL VALS or VALS: list each item, count and colour. Hand to MSS staff / valuables bag."],
-    ["Finish (both)","SUBMIT › ✓ CONFIRM CHECK IN › 🏷️ PRINT TAGS: Body Bag label on the bag, Sleeve label on the paperwork."],
+    ["Finish (both)","Sign (on the iPad at MSS) › SUBMIT › ✓ CONFIRM CHECK IN › 🏷️ PRINT TAGS: Body Bag label on the bag, Sleeve label on the paperwork."],
   ],warn:"Never leave a deceased without checking in."},
   out:{title:"📦 Check Out",steps:[
     ["Start","CHECK OUT › Driver / Transfer Team › tap the funeral director › tap the deceased."],
