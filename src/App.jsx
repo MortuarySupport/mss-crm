@@ -4968,7 +4968,89 @@ function CameraCapture({onCapture}){
   </div>);
 }
 
-function SignaturePad({onSave}) {
+// ── 📱 iPad signature pad ────────────────────────────────────────────────────
+// The computer and the iPad share a 4-digit code. When a signature box asks, the iPad shows a
+// signing screen; the signature comes straight back into the box on the computer.
+const padKey=code=>"sigpad_"+code;
+async function padGet(code){try{const r=await sb(`app_settings?key=eq.${padKey(code)}&select=value`);return r?.[0]?JSON.parse(r[0].value):null;}catch(e){return null;}}
+async function padPut(code,v){await sb(`app_settings?on_conflict=key`,{method:"POST",body:JSON.stringify({key:padKey(code),value:JSON.stringify(v),updated_at:new Date().toISOString()}),prefer:"resolution=merge-duplicates,return=representation"});}
+const padCode=()=>{try{return localStorage.getItem("sigpad_code")||"";}catch(e){return "";}};
+function PadButton({title,onImage}){
+  const [code,setCode]=useState(padCode()),[wait,setWait]=useState(null),[pair,setPair]=useState(false);
+  const live=React.useRef(true);useEffect(()=>()=>{live.current=false;},[]);
+  async function send(){
+    const c=padCode();if(!c){setPair(true);return;}
+    const id=Math.random().toString(36).slice(2,10);setWait(id);
+    try{await padPut(c,{id,state:"request",title:title||"Please sign",at:new Date().toISOString()});}catch(e){setWait(null);return alert("Couldn't reach the iPad — check the internet.");}
+    const t0=Date.now();
+    while(live.current&&Date.now()-t0<10*60*1000){
+      await new Promise(r=>setTimeout(r,1200));
+      const v=await padGet(c);
+      if(!v||v.id!==id){setWait(null);return;}
+      if(v.state==="done"&&v.image){setWait(null);onImage(v.image);padPut(c,{id,state:"idle"}).catch(()=>{});return;}
+      if(v.state==="cancel"){setWait(null);return;}
+    }
+    setWait(null);
+  }
+  function cancel(){const c=padCode();setWait(null);if(c)padPut(c,{id:"x",state:"idle"}).catch(()=>{});}
+  function makeCode(){const c=String(Math.floor(1000+Math.random()*9000));try{localStorage.setItem("sigpad_code",c);}catch(e){}setCode(c);}
+  return(<div className="mt-2">
+    {wait?<div className="flex items-center gap-3 bg-blue-50 border-2 border-blue-300 rounded-xl px-3 py-2"><span className="text-sm font-black text-blue-900">📱 Waiting for the signature on the iPad…</span><button type="button" onClick={cancel} className="text-xs font-black underline text-blue-900">Cancel</button></div>
+    :<button type="button" onClick={send} className="px-3 py-2 rounded-xl border-2 border-blue-700 text-blue-800 text-xs font-black uppercase">📱 Sign on the iPad</button>}
+    {pair&&<div className="mt-2 bg-white border-2 border-gray-900 rounded-xl p-3 text-sm">
+      <p className="font-black mb-1">Pair the iPad (once)</p>
+      {!code?<button type="button" onClick={makeCode} className="px-3 py-2 rounded-lg bg-gray-900 text-white text-xs font-black uppercase">Make a pairing code</button>
+      :<><p>On the iPad, open <b>{location.origin}/?sigpad</b> in Safari and enter:</p><p className="text-3xl font-black tracking-[0.3em] my-2">{code}</p><p className="text-xs text-gray-500">Then tap <b>📱 Sign on the iPad</b> again. This computer remembers the code.</p>
+      <button type="button" onClick={()=>{setPair(false);send();}} className="mt-2 px-3 py-2 rounded-lg bg-blue-700 text-white text-xs font-black uppercase">Done — send to iPad</button></>}
+    </div>}
+  </div>);
+}
+// The page the iPad stays on: /?sigpad
+export function SigPadPage(){
+  const [code,setCode]=useState(()=>{try{return localStorage.getItem("sigpad_code")||"";}catch(e){return "";}}),[entry,setEntry]=useState("");
+  const [req,setReq]=useState(null),[sent,setSent]=useState(false),[has,setHas]=useState(false);
+  const cv=React.useRef(null),down=React.useRef(false),last=React.useRef(null);
+  useEffect(()=>{let lock;(async()=>{try{lock=await navigator.wakeLock?.request("screen");}catch(e){}})();return()=>{try{lock?.release();}catch(e){}};},[]);
+  useEffect(()=>{if(!code)return;let stop=false;
+    (async function loop(){while(!stop){const v=await padGet(code);
+      if(v&&v.state==="request"&&Date.now()-Date.parse(v.at)<10*60*1000){setReq(r=>r&&r.id===v.id?r:(setSent(false),setHas(false),v));}
+      else if(!v||v.state!=="request")setReq(r=>r&&!sent?null:r);
+      await new Promise(r=>setTimeout(r,document.hidden?5000:1500));}})();
+    return()=>{stop=true;};},[code]);
+  useEffect(()=>{const c=cv.current;if(!c)return;const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);},[req?.id]);
+  const pos=e=>{const c=cv.current,r=c.getBoundingClientRect();return{x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height};};
+  function pd(e){e.preventDefault();cv.current.setPointerCapture?.(e.pointerId);down.current=true;last.current=pos(e);}
+  function pm(e){if(!down.current)return;e.preventDefault();const g=cv.current.getContext("2d"),p=pos(e);g.lineWidth=5;g.lineCap="round";g.lineJoin="round";g.strokeStyle="#111";g.beginPath();g.moveTo(last.current.x,last.current.y);g.lineTo(p.x,p.y);g.stroke();last.current=p;setHas(true);}
+  function pu(){down.current=false;}
+  function clear(){const c=cv.current,g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);setHas(false);}
+  async function done(){const c=cv.current,o=document.createElement("canvas");o.width=500;o.height=150;o.getContext("2d").drawImage(c,0,0,500,150);
+    await padPut(code,{...req,state:"done",image:o.toDataURL("image/png")});setSent(true);setTimeout(()=>{setReq(null);setSent(false);},2500);}
+  async function cancel(){await padPut(code,{...req,state:"cancel"});setReq(null);}
+  const wrap={minHeight:"100vh",background:"#f3f4f6",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"24px",fontFamily:"Inter,-apple-system,sans-serif",userSelect:"none",WebkitUserSelect:"none"};
+  if(!code)return(<div style={wrap}><div style={{background:"#fff",borderRadius:"20px",padding:"28px",maxWidth:"420px",width:"100%",textAlign:"center"}}>
+    <div style={{fontSize:"40px"}}>📱</div><h1 style={{fontSize:"22px",fontWeight:800,margin:"8px 0"}}>Lumière signature pad</h1>
+    <p style={{color:"#6b7280",fontSize:"14px"}}>Enter the 4-digit code shown on the computer (tap <b>📱 Sign on the iPad</b> there to see it).</p>
+    <input value={entry} onChange={e=>setEntry(e.target.value.replace(/\D/g,"").slice(0,4))} inputMode="numeric" style={{fontSize:"36px",letterSpacing:"12px",textAlign:"center",width:"220px",margin:"16px auto",display:"block",border:"2px solid #d1d5db",borderRadius:"14px",padding:"8px"}}/>
+    <button disabled={entry.length!==4} onClick={()=>{try{localStorage.setItem("sigpad_code",entry);}catch(e){}setCode(entry);}} style={{width:"100%",padding:"14px",borderRadius:"14px",border:"none",background:entry.length===4?"#111827":"#9ca3af",color:"#fff",fontWeight:800,fontSize:"16px"}}>PAIR</button></div></div>);
+  if(!req)return(<div style={wrap}><div style={{textAlign:"center",color:"#6b7280"}}>
+    <div style={{fontSize:"56px"}}>✍️</div><h1 style={{fontSize:"26px",fontWeight:800,color:"#111827",margin:"10px 0 6px"}}>Ready</h1>
+    <p style={{fontSize:"15px"}}>Signatures will appear here when the computer asks for one.</p>
+    <p style={{fontSize:"12px",marginTop:"30px"}}>Paired · code {code} · <button onClick={()=>{if(window.confirm("Unpair this iPad?")){try{localStorage.removeItem("sigpad_code");}catch(e){}setCode("");}}} style={{background:"none",border:"none",color:"#6b7280",textDecoration:"underline",fontSize:"12px"}}>unpair</button></p></div></div>);
+  return(<div style={{...wrap,justifyContent:"flex-start",paddingTop:"32px"}}>
+    <div style={{width:"100%",maxWidth:"900px"}}>
+      <h1 style={{fontSize:"24px",fontWeight:800,margin:"0 0 4px"}}>{req.title}</h1>
+      <p style={{color:"#6b7280",margin:"0 0 14px"}}>{sent?"✓ Sent to the computer. Thank you.":"Sign in the white box with your finger or a stylus."}</p>
+      <canvas ref={cv} width={1500} height={450} onPointerDown={pd} onPointerMove={pm} onPointerUp={pu} onPointerCancel={pu} onPointerLeave={pu}
+        style={{width:"100%",aspectRatio:"10/3",background:"#fff",border:"3px solid #111827",borderRadius:"18px",touchAction:"none",display:"block",opacity:sent?0.4:1}}/>
+      {!sent&&<div style={{display:"flex",gap:"12px",marginTop:"16px"}}>
+        <button onClick={cancel} style={{padding:"16px 20px",borderRadius:"14px",border:"2px solid #d1d5db",background:"#fff",fontWeight:800}}>Cancel</button>
+        <button onClick={clear} style={{padding:"16px 20px",borderRadius:"14px",border:"2px solid #d1d5db",background:"#fff",fontWeight:800}}>Clear</button>
+        <button onClick={done} disabled={!has} style={{flex:1,padding:"16px",borderRadius:"14px",border:"none",background:has?"#15803d":"#9ca3af",color:"#fff",fontWeight:800,fontSize:"18px"}}>✓ DONE</button>
+      </div>}
+    </div></div>);
+}
+
+function SignaturePad({onSave,title}) {
   const canvasRef = React.useRef(null);
   const [drawing, setDrawing] = useState(false);
   const [hasSignature, setHasSignature] = useState(false);
@@ -5024,6 +5106,10 @@ function SignaturePad({onSave}) {
     setHasSignature(false);
     onSave(null);
   }
+  function fromPad(img) {
+    const canvas = canvasRef.current; if (!canvas) return;
+    const im = new Image(); im.onload = () => { const ctx = canvas.getContext("2d"); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.drawImage(im, 0, 0, canvas.width, canvas.height); setHasSignature(true); onSave(canvas.toDataURL()); }; im.src = img;
+  }
 
   return (
     <div>
@@ -5042,6 +5128,7 @@ function SignaturePad({onSave}) {
         <p className="text-xs text-gray-400 font-bold uppercase">Draw your signature above</p>
         {hasSignature && <button onClick={clear} className="text-xs font-black text-red-400 hover:text-red-600 uppercase">Clear</button>}
       </div>
+      <PadButton title={title} onImage={fromPad}/>
     </div>
   );
 }
@@ -5398,7 +5485,7 @@ function CheckOutFlow({user,cases,onUpdateCase,onBack}) {
             </Field>
             <div className="flex gap-2 mb-3">{[["sign","✍️ Sign"],["photo","📷 Take photo instead"]].map(([k,l])=><button key={k} type="button" onClick={()=>setSigMode(k)} className={"flex-1 py-3 rounded-xl border-2 text-sm font-black uppercase "+(sigMode===k?"bg-gray-900 border-gray-900 text-white":"border-gray-300 text-gray-600")}>{l}</button>)}</div>
             {sigMode==="sign"?<Field label="SIGNATURE — DRAW WITH FINGER OR PEN" required>
-              <SignaturePad onSave={sig=>setSignature(prev=>({...prev,pad:sig}))}/>
+              <SignaturePad title={`Check-out — ${String(selCase?.lastName||"").toUpperCase()}, ${selCase?.firstName||""}: please sign`} onSave={sig=>setSignature(prev=>({...prev,pad:sig}))}/>
             </Field>:<Field label="PHOTO OF THE PERSON COLLECTING" required>
               <CameraCapture onCapture={url=>setSignature(prev=>({...prev,photo:url}))}/>
             </Field>}
@@ -6314,6 +6401,7 @@ function AshesRegister({user,cases,onBack}){
         <div className="flex items-center justify-between mt-1">
           {hasSig?<button type="button" onClick={clearSig} className="text-xs font-black text-red-400 uppercase">Clear</button>:<p className="text-xs text-gray-400">Draw signature above</p>}
         </div>
+        <PadButton title="Ashes register — please sign" onImage={img=>{const c=canvasRef.current;if(!c)return;const im=new Image();im.onload=()=>{const g=c.getContext("2d");g.clearRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);const d=c.toDataURL();savedImageRef.current=d;setSigData(d);setHasSig(true);};im.src=img;}}/>
       </div>
     );
   }
@@ -6367,7 +6455,7 @@ function AshesRegister({user,cases,onBack}){
           <div className="text-xs font-black uppercase text-gray-500 mb-1">MSS Staff</div>
           <input className="w-full border-2 border-gray-200 rounded-xl px-3 py-2 text-sm" value={staffName} onChange={e=>setStaffName(e.target.value)}/>
         </div>
-        <SigBox/>
+        {SigBox()}
         <div>
           <div className="text-xs font-black uppercase text-gray-500 mb-1">Email the funeral director that the ashes are ready to collect?</div>
           <div className="flex gap-2">{[[true,"✓ Yes, send"],[false,"✗ No, don't send"]].map(([v,l])=><button key={l} type="button" onClick={()=>setEmailFD(v)} className={`flex-1 py-3 rounded-xl border-2 text-sm font-black uppercase transition ${emailFD===v?(v?"bg-green-700 border-green-700 text-white":"bg-gray-900 border-gray-900 text-white"):emailFD===null?"border-red-400 text-gray-700":"border-gray-200 text-gray-600"}`}>{l}</button>)}</div>
@@ -6409,7 +6497,7 @@ function AshesRegister({user,cases,onBack}){
           <input type="file" accept="image/*" capture="environment" className="w-full text-sm" onChange={e=>{const file=e.target.files?.[0];if(file){const reader=new FileReader();reader.onload=ev=>setIdPhoto(ev.target.result);reader.readAsDataURL(file);}}}/>
           {idPhoto&&<img src={idPhoto} alt="ID" className="mt-2 rounded-xl max-h-32 border border-gray-200"/>}
         </div>}
-        <SigBox/>
+        {SigBox()}
         <button onClick={handleCheckOut} disabled={saving} className="w-full py-3 rounded-xl bg-gray-900 text-white font-black text-sm uppercase">{saving?"SAVING...":"🚐 CONFIRM CHECK OUT"}</button>
       </div>
     </div>
@@ -8673,9 +8761,19 @@ function KioskCheat({k}){const c=KIOSK_CHEAT[k];const th=k==="in"?{bg:"#f0fdf4",
 function KioskGuide({k,children}){
   const [open,setOpen]=useState(false);
   return(<div style={{minHeight:"100vh",background:"#f9fafb"}}>
-    <style>{`.kg-side{display:none}.kg-btn{display:flex}@media(min-width:1180px){.kg-side{display:block;position:fixed;left:16px;top:16px;bottom:16px;width:300px;overflow-y:auto;z-index:40}.kg-main{margin-left:316px}.kg-btn{display:none}}`}</style>
+    <style>{`.kg-side{display:none}.kg-btn{display:flex}
+      @media(min-width:1180px){
+        .kg-wrap{max-width:1280px;margin:0 auto;display:flex;align-items:flex-start;gap:32px;padding:28px 28px 40px}
+        .kg-side{display:block;flex:0 0 330px;position:sticky;top:28px;max-height:calc(100vh - 56px);overflow-y:auto}
+        .kg-main{flex:1;min-width:0}
+        .kg-main > div{min-height:0 !important;justify-content:flex-start !important;align-items:stretch !important;padding-top:0 !important;background:transparent !important}
+        .kg-main [style*="max-width: 420px"]{max-width:640px !important;margin-left:0 !important}
+        .kg-btn{display:none}
+      }`}</style>
+    <div className="kg-wrap">
     <div className="kg-side"><KioskCheat k={k}/></div>
     <div className="kg-main">{children}</div>
+    </div>
     <button className="kg-btn" onClick={()=>setOpen(true)} style={{position:"fixed",left:"12px",bottom:"12px",zIndex:60,alignItems:"center",gap:"6px",padding:"12px 16px",borderRadius:"14px",border:"none",background:k==="in"?"#15803d":"#b91c1c",color:"#fff",fontWeight:800,fontSize:"14px",letterSpacing:"1px",textTransform:"uppercase",boxShadow:"0 6px 20px rgba(0,0,0,.25)",cursor:"pointer"}}>📋 Steps</button>
     {open&&<div onClick={()=>setOpen(false)} style={{position:"fixed",inset:0,zIndex:70,background:"rgba(0,0,0,.45)",display:"flex",alignItems:"flex-end",justifyContent:"center",padding:"12px"}}>
       <div onClick={e=>e.stopPropagation()} style={{width:"100%",maxWidth:"420px",maxHeight:"85vh",overflowY:"auto"}}>
