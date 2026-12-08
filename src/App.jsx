@@ -4947,12 +4947,25 @@ function NamePlatesView({user,cases,onUpdateCase,onBack}){
 function CameraCapture({onCapture}){
   const vRef=React.useRef(null),stream=React.useRef(null);
   const [shot,setShot]=useState(null),[err,setErr]=useState(""),[ready,setReady]=useState(false);
-  async function start(){setErr("");setReady(false);
-    try{stream.current=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:1280},height:{ideal:720}},audio:false});
+  // Which camera: this computer remembers the one chosen for check-out photos (the screen camera),
+  // separate from the camera used for scanning paperwork at check-in
+  const CAM_KEY="checkout_cam_id";
+  const [cams,setCams]=useState([]),[camId,setCamId]=useState(()=>{try{return localStorage.getItem(CAM_KEY)||"";}catch(e){return "";}});
+  const pickDefault=list=>{const saved=(()=>{try{return localStorage.getItem(CAM_KEY)||"";}catch(e){return "";}})();if(saved&&list.some(d=>d.deviceId===saved))return saved;
+    const bad=/document|doc ?cam|czur|ipevo|visuali[sz]er|scanner|overhead|rear|back|ir camera|infrared|virtual/i,good=/integrated|built-?in|internal|front|user|facetime|hp .*(hd|fhd|5mp|camera)|hd webcam|truevision/i;
+    return (list.find(d=>good.test(d.label)&&!bad.test(d.label))||list.find(d=>!bad.test(d.label))||list[0]||{}).deviceId||"";};
+  async function start(id){setErr("");setReady(false);stop();
+    try{
+      stream.current=await navigator.mediaDevices.getUserMedia({video:id?{deviceId:{exact:id},width:{ideal:1280},height:{ideal:720}}:{facingMode:"user",width:{ideal:1280},height:{ideal:720}},audio:false});
+      const list=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="videoinput");setCams(list);
+      if(!id&&list.length>1){const want=pickDefault(list),cur=stream.current.getVideoTracks()[0]?.getSettings?.().deviceId;if(want&&want!==cur){setCamId(want);return start(want);}}
+      if(!id)setCamId(stream.current.getVideoTracks()[0]?.getSettings?.().deviceId||"");
       if(vRef.current){vRef.current.srcObject=stream.current;await vRef.current.play();setReady(true);}}
-    catch(e){setErr(e&&e.name==="NotAllowedError"?"Camera blocked. Click the camera icon in the address bar and choose Allow, then try again.":"No camera found on this device.");}}
+    catch(e){if(id&&e&&e.name==="OverconstrainedError"){try{localStorage.removeItem(CAM_KEY);}catch(x){}return start("");}
+      setErr(e&&e.name==="NotAllowedError"?"Camera blocked. Click the camera icon in the address bar and choose Allow, then try again.":"No camera found on this device.");}}
   function stop(){(stream.current?.getTracks()||[]).forEach(t=>t.stop());stream.current=null;}
-  useEffect(()=>{if(!shot)start();return stop;},[shot]);
+  function choose(id){setCamId(id);try{localStorage.setItem(CAM_KEY,id);}catch(e){}start(id);}
+  useEffect(()=>{if(!shot)start(camId&&camId!==""?camId:"");return stop;},[shot]);
   function take(){const v=vRef.current;if(!v||!v.videoWidth)return;const k=Math.min(1,960/v.videoWidth);const cv=document.createElement("canvas");cv.width=Math.round(v.videoWidth*k);cv.height=Math.round(v.videoHeight*k);
     const g=cv.getContext("2d");g.drawImage(v,0,0,cv.width,cv.height);
     g.fillStyle="rgba(0,0,0,.55)";g.fillRect(0,cv.height-30,cv.width,30);g.fillStyle="#fff";g.font="bold 16px Arial";g.fillText("Lumière check-out · "+new Date().toLocaleString("en-AU"),10,cv.height-10);
@@ -4962,7 +4975,10 @@ function CameraCapture({onCapture}){
   return(<div>
     <div className="relative w-full max-w-md rounded-xl overflow-hidden bg-gray-900 aspect-video"><video ref={vRef} playsInline muted className="w-full h-full object-cover" style={{transform:"scaleX(-1)"}}/>
       {!ready&&!err&&<div className="absolute inset-0 flex items-center justify-center text-white text-sm">Starting camera…</div>}</div>
-    {err?<p className="mt-2 text-sm font-bold text-red-700">{err} <button type="button" onClick={start} className="underline">Try again</button></p>
+    {cams.length>1&&<div className="mt-2 flex items-center gap-2 max-w-md"><span className="text-xs font-black uppercase text-gray-500 whitespace-nowrap">Camera</span>
+      <select value={camId} onChange={e=>choose(e.target.value)} className="flex-1 border-2 border-gray-200 rounded-lg px-2 py-1.5 text-sm">{cams.map((d,i)=><option key={d.deviceId} value={d.deviceId}>{d.label||`Camera ${i+1}`}</option>)}</select></div>}
+    {cams.length>1&&<p className="text-[11px] text-gray-500 mt-1 max-w-md">Showing the wrong camera? Choose the one at the top of the screen — this computer will remember it.</p>}
+    {err?<p className="mt-2 text-sm font-bold text-red-700">{err} <button type="button" onClick={()=>start("")} className="underline">Try again</button></p>
     :<button type="button" onClick={take} disabled={!ready} className="mt-2 w-full max-w-md py-3 rounded-xl bg-gray-900 text-white font-black uppercase disabled:opacity-40">📸 Take photo</button>}
     <p className="text-xs text-gray-500 mt-1">Look at the camera at the top of the screen. The photo is kept with this check-out instead of a signature.</p>
   </div>);
@@ -4972,7 +4988,7 @@ function CameraCapture({onCapture}){
 // The computer and the iPad share a 4-digit code. When a signature box asks, the iPad shows a
 // signing screen; the signature comes straight back into the box on the computer.
 const padKey=code=>"sigpad_"+code;
-async function padGet(code){try{const r=await sb(`app_settings?key=eq.${padKey(code)}&select=value`);return r?.[0]?JSON.parse(r[0].value):null;}catch(e){return null;}}
+async function padGet(code){try{const r=await sb(`app_settings?key=eq.${padKey(code)}&select=value,updated_at`,{cache:"no-store"});return r?.[0]?JSON.parse(r[0].value):null;}catch(e){return null;}}
 async function padPut(code,v){await sb(`app_settings?on_conflict=key`,{method:"POST",body:JSON.stringify({key:padKey(code),value:JSON.stringify(v),updated_at:new Date().toISOString()}),prefer:"resolution=merge-duplicates,return=representation"});}
 const padCode=()=>{try{return localStorage.getItem("sigpad_code")||"";}catch(e){return "";}};
 function PadButton({title,onImage}){
@@ -4995,7 +5011,7 @@ function PadButton({title,onImage}){
   function cancel(){const c=padCode();setWait(null);if(c)padPut(c,{id:"x",state:"idle"}).catch(()=>{});}
   function makeCode(){const c=String(Math.floor(1000+Math.random()*9000));try{localStorage.setItem("sigpad_code",c);}catch(e){}setCode(c);}
   return(<div className="mt-2">
-    {wait?<div className="flex items-center gap-3 bg-blue-50 border-2 border-blue-300 rounded-xl px-3 py-2"><span className="text-sm font-black text-blue-900">📱 Waiting for the signature on the iPad…</span><button type="button" onClick={cancel} className="text-xs font-black underline text-blue-900">Cancel</button></div>
+    {wait?<div className="flex items-center gap-3 bg-blue-50 border-2 border-blue-300 rounded-xl px-3 py-2"><span className="text-sm font-black text-blue-900">📱 Waiting for the signature on the iPad (code {padCode()})…</span><button type="button" onClick={cancel} className="text-xs font-black underline text-blue-900">Cancel</button></div>
     :<button type="button" onClick={send} className="px-3 py-2 rounded-xl border-2 border-blue-700 text-blue-800 text-xs font-black uppercase">📱 Sign on the iPad</button>}
     {pair&&<div className="mt-2 bg-white border-2 border-gray-900 rounded-xl p-3 text-sm">
       <p className="font-black mb-1">Pair the iPad (once)</p>
