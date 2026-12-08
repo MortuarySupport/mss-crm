@@ -4993,7 +4993,11 @@ async function padPut(code,v){await sb(`app_settings?on_conflict=key`,{method:"P
 const padCode=()=>{try{return localStorage.getItem("sigpad_code")||"";}catch(e){return "";}};
 function PadButton({title,onImage,big,auto}){
   const [code,setCode]=useState(padCode()),[wait,setWait]=useState(null),[pair,setPair]=useState(false),[got,setGot]=useState(false);
-  const live=React.useRef(true);useEffect(()=>()=>{live.current=false;},[]);
+  const live=React.useRef(true),cur=React.useRef(null);
+  // Leaving this screen (another screen, log in/out, tab closed): take the request off the iPad
+  const withdraw=()=>{const c=padCode(),id=cur.current;if(!c||!id)return;cur.current=null;
+    try{fetch(`${SUPABASE_URL}/rest/v1/app_settings?on_conflict=key`,{method:"POST",keepalive:true,headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY,"Prefer":"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({key:padKey(c),value:JSON.stringify({id,state:"idle"}),updated_at:new Date().toISOString()})}).catch(()=>{});}catch(e){}};
+  useEffect(()=>{window.addEventListener("pagehide",withdraw);return()=>{window.removeEventListener("pagehide",withdraw);live.current=false;withdraw();};},[]);
   // Auto: send to the iPad as soon as this signature box is on screen (once; the button re-sends)
   const box=React.useRef(null),autoSent=React.useRef(false);
   useEffect(()=>{if(!auto||!padCode()||!box.current||typeof IntersectionObserver==="undefined")return;
@@ -5001,19 +5005,20 @@ function PadButton({title,onImage,big,auto}){
     io.observe(box.current);return()=>io.disconnect();},[auto]);
   async function send(){
     const c=padCode();if(!c){setPair(true);return;}
-    const id=Math.random().toString(36).slice(2,10);setWait(id);
+    const id=Math.random().toString(36).slice(2,10);setWait(id);cur.current=id;
     try{await padPut(c,{id,state:"request",title:title||"Please sign",at:new Date().toISOString()});}catch(e){setWait(null);return alert("Couldn't reach the iPad — check the internet.");}
     const t0=Date.now();
     while(live.current&&Date.now()-t0<10*60*1000){
       await new Promise(r=>setTimeout(r,1200));
       const v=await padGet(c);
-      if(!v||v.id!==id){setWait(null);return;}
-      if(v.state==="done"&&v.image){setWait(null);setGot(true);onImage(v.image);padPut(c,{id,state:"idle"}).catch(()=>{});return;}
-      if(v.state==="cancel"){setWait(null);return;}
+      if(!live.current)return;
+      if(!v||v.id!==id){if(cur.current===id)cur.current=null;setWait(null);return;}
+      if(v.state==="done"&&v.image){cur.current=null;setWait(null);setGot(true);onImage(v.image);padPut(c,{id,state:"idle"}).catch(()=>{});return;}
+      if(v.state==="cancel"){cur.current=null;setWait(null);return;}
     }
-    setWait(null);
+    if(live.current){withdraw();setWait(null);}
   }
-  function cancel(){const c=padCode();setWait(null);if(c)padPut(c,{id:"x",state:"idle"}).catch(()=>{});}
+  function cancel(){setWait(null);withdraw();}
   function makeCode(){const c=String(Math.floor(1000+Math.random()*9000));try{localStorage.setItem("sigpad_code",c);}catch(e){}setCode(c);}
   return(<div className="mt-2" ref={box}>
     {wait?<div className="flex items-center gap-3 bg-blue-50 border-2 border-blue-300 rounded-xl px-3 py-2"><span className="text-sm font-black text-blue-900">📱 Ready on the iPad — waiting for the signature (code {padCode()})…</span><button type="button" onClick={cancel} className="text-xs font-black underline text-blue-900">Cancel</button></div>
@@ -5031,12 +5036,13 @@ function PadButton({title,onImage,big,auto}){
 export function SigPadPage(){
   const [code,setCode]=useState(()=>{try{return localStorage.getItem("sigpad_code")||"";}catch(e){return "";}}),[entry,setEntry]=useState("");
   const [req,setReq]=useState(null),[sent,setSent]=useState(false),[has,setHas]=useState(false);
-  const cv=React.useRef(null),down=React.useRef(false),last=React.useRef(null);
+  const cv=React.useRef(null),down=React.useRef(false),last=React.useRef(null),sentRef=React.useRef(false);
+  useEffect(()=>{sentRef.current=sent;},[sent]);
   useEffect(()=>{let lock;(async()=>{try{lock=await navigator.wakeLock?.request("screen");}catch(e){}})();return()=>{try{lock?.release();}catch(e){}};},[]);
   useEffect(()=>{if(!code)return;let stop=false;
     (async function loop(){while(!stop){const v=await padGet(code);
       if(v&&v.state==="request"&&Date.now()-Date.parse(v.at)<10*60*1000){setReq(r=>r&&r.id===v.id?r:(setSent(false),setHas(false),v));}
-      else if(!v||v.state!=="request")setReq(r=>r&&!sent?null:r);
+      else if(!sentRef.current)setReq(null);
       await new Promise(r=>setTimeout(r,document.hidden?5000:1500));}})();
     return()=>{stop=true;};},[code]);
   useEffect(()=>{const c=cv.current;if(!c)return;const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);},[req?.id]);
@@ -5054,10 +5060,17 @@ export function SigPadPage(){
     <p style={{color:"#6b7280",fontSize:"14px"}}>Enter the 4-digit code shown on the computer (tap <b>📱 Sign on the iPad</b> there to see it).</p>
     <input value={entry} onChange={e=>setEntry(e.target.value.replace(/\D/g,"").slice(0,4))} inputMode="numeric" style={{fontSize:"36px",letterSpacing:"12px",textAlign:"center",width:"220px",margin:"16px auto",display:"block",border:"2px solid #d1d5db",borderRadius:"14px",padding:"8px"}}/>
     <button disabled={entry.length!==4} onClick={()=>{try{localStorage.setItem("sigpad_code",entry);}catch(e){}setCode(entry);}} style={{width:"100%",padding:"14px",borderRadius:"14px",border:"none",background:entry.length===4?"#111827":"#9ca3af",color:"#fff",fontWeight:800,fontSize:"16px"}}>PAIR</button></div></div>);
-  if(!req)return(<div style={wrap}><div style={{textAlign:"center",color:"#6b7280"}}>
-    <div style={{fontSize:"56px"}}>✍️</div><h1 style={{fontSize:"26px",fontWeight:800,color:"#111827",margin:"10px 0 6px"}}>Ready</h1>
-    <p style={{fontSize:"15px"}}>Signatures will appear here when the computer asks for one.</p>
-    <p style={{fontSize:"12px",marginTop:"30px"}}>Paired · code {code} · <button onClick={()=>{if(window.confirm("Unpair this iPad?")){try{localStorage.removeItem("sigpad_code");}catch(e){}setCode("");}}} style={{background:"none",border:"none",color:"#6b7280",textDecoration:"underline",fontSize:"12px"}}>unpair</button></p></div></div>);
+  if(!req)return(<div style={wrap}><div style={{textAlign:"center",color:"#6b7280",maxWidth:"620px",width:"100%"}}>
+    <div style={{display:"flex",justifyContent:"center",marginBottom:"28px"}}><MSSLogo size="lg"/></div>
+    <div style={{background:"#fff",borderRadius:"22px",padding:"26px 30px",boxShadow:"0 1px 3px rgba(0,0,0,.08)",textAlign:"left"}}>
+      <div style={{display:"flex",alignItems:"center",gap:"12px",marginBottom:"16px"}}><span style={{fontSize:"34px"}}>✍️</span><div><h1 style={{fontSize:"22px",fontWeight:800,color:"#111827",margin:0}}>Signature pad</h1><p style={{fontSize:"14px",margin:"2px 0 0"}}>Ready — waiting for the computer</p></div></div>
+      {[["1","On the computer, go to the signature step (Check Out or Ashes Register)."],["2","The signing box opens here by itself."],["3","Sign with your finger or a stylus, then tap ✓ DONE."],["4","Your signature appears on the computer. Finish there."]].map(([n,t])=>
+        <div key={n} style={{display:"flex",gap:"12px",alignItems:"flex-start",padding:"9px 0",borderTop:n==="1"?"none":"1px solid #f3f4f6"}}>
+          <span style={{flex:"0 0 28px",height:"28px",borderRadius:"50%",background:"#111827",color:"#fff",fontWeight:800,fontSize:"14px",display:"flex",alignItems:"center",justifyContent:"center"}}>{n}</span>
+          <span style={{fontSize:"16px",color:"#374151",paddingTop:"3px"}}>{t}</span></div>)}
+      <p style={{fontSize:"13px",color:"#9ca3af",margin:"14px 0 0"}}>Nothing showing? Tap <b>📱 Send to the iPad again</b> on the computer. Help · 02 8814 5500</p>
+    </div>
+    <p style={{fontSize:"12px",marginTop:"22px"}}>Paired · code {code} · <button onClick={()=>{if(window.confirm("Unpair this iPad?")){try{localStorage.removeItem("sigpad_code");}catch(e){}setCode("");}}} style={{background:"none",border:"none",color:"#6b7280",textDecoration:"underline",fontSize:"12px"}}>unpair</button></p></div></div>);
   return(<div style={{...wrap,justifyContent:"flex-start",paddingTop:"32px"}}>
     <div style={{width:"100%",maxWidth:"900px"}}>
       <h1 style={{fontSize:"24px",fontWeight:800,margin:"0 0 4px"}}>{req.title}</h1>
