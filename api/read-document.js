@@ -40,13 +40,14 @@ Rules:
 - coronerOffice: only for a Coroner's document, which Coroner's court or office issued it: "Sydney" (including Lidcombe), "Newcastle", "Wollongong", "Canberra", or "".`;
 
 // mode "namebox": where the deceased's name is on the page, so Lumière can show that part of the scan
-const NAMEBOX_PROMPT = (label) => `This is a scanned ${DOC_NAMES[label]} from New South Wales, Australia. Find where the DECEASED person's name is written (not the doctor, informant, next of kin or facility). On the MCCD this is "PART TWO – DETAILS OF DECEASED": 12. Family name and 13. Given name(s).
+const NAMEBOX_PROMPT = (label) => `This is a scanned ${DOC_NAMES[label]} from New South Wales, Australia. Find the section with the DECEASED person's details (not the doctor, informant, next of kin or facility): their name, date of death and date of birth.
+On the NSW MCCD this is "PART TWO – DETAILS OF DECEASED": from that heading down to and including the row with 15. Date of birth, 16. Age, 17. Sex and 18. Country of birth (fields 12 to 18). Other MCCD versions and Coroner's orders look different: find the same details wherever they are.
 
 Reply with ONLY a JSON object, no other text:
 {"namePage":1,"nameBox":[x0,y0,x1,y1],"familyName":"","givenNames":""}
 
-- namePage: the page number (1 = first page) where the deceased's name is written.
-- nameBox: the smallest rectangle containing the deceased's family name AND given name(s) as written, including their printed field labels, as fractions of that page's width and height measured from the top-left corner (0 to 1). Be careful to measure positions on the whole page.
+- namePage: the page number (1 = first page) where these details are written.
+- nameBox: one rectangle covering the deceased's section heading (if any), family name, given name(s), date of death and date of birth (with age and sex if they sit on the same rows), including the printed labels, as fractions of that page's width and height measured from the top-left corner (0 to 1). Measure positions on the whole page.
 - familyName / givenNames: exactly as written, letter by letter, in capitals.`;
 
 export const config = { maxDuration: 30 };

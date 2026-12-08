@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import DocumentScanner from "./DocumentScanner.jsx";
 import SecondNotes, { DrRefOnly, noteCheckLines } from "./SecondNotes.jsx";
 import { loadSummary, summaryHtml, summaryWindow } from "./dailySummary.js";
-import { DocNameStrip, NameCheckPair, ensureNameCrop } from "./nameCrop.jsx";
+import { DocNameStrip, NameCheckPair, ensureNameCrop, backfillNameCrops, CROP_V } from "./nameCrop.jsx";
 import { FD_EMAIL_TYPES, FD_PREFS_KEY, fdEmailOn, loadFdEmailPrefs, setFdEmailPrefs, getFdEmailPrefs } from "./emailPrefs.js";
 import { pdfRows, parseArrangement, mergeArrangement, placeType as arrPlaceType } from "./arrangement.js";
 import { NamePlateModal, NamePlatePreview, plateName, npAge, npDate, FINISHES, PLATES } from "./namePlate.jsx";
@@ -2158,7 +2158,7 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
         }catch(e){console.warn("Doc upload error:",e);}
       }
       // Cut the name from the MCCD / BO now, ready for the name plate and check-out
-      if(docs.some(d=>READ_LABELS.includes(d.label)))ensureNameCrop({id:record.id,prep:record.prep}).catch(()=>{});
+      if(docs.some(d=>["MCCD","Coroners BO"].includes(d.label)))ensureNameCrop({id:record.id,prep:record.prep}).catch(()=>{});
       if(!part&&ARR_FHS.includes(fhId)){const nm=s=>String(s||"").trim().toLowerCase();
         loadArrangements(fhId).then(l=>{const i=l.findIndex(x=>x.status!=="arrived"&&(x.id===arrPick?.id||(nm(x.data.lastName)===nm(record.lastName)&&((x.data.dob&&x.data.dob===record.dob)||(x.data.dod&&x.data.dod===record.dod)))));
           if(i>=0){l[i]={...l[i],status:"arrived",caseId:record.id,caseRef:record.caseRef,arrivedAt:nowIso};return saveArrangements(fhId,l);}}).catch(()=>{});}
@@ -4847,6 +4847,10 @@ function NsnaLabelsView({user,cases,onUpdateCase,onBack}){
 // ─── NAME PLATES (all cases in care) ─────────────────────────────────────────
 function NamePlatesView({user,cases,onUpdateCase,onBack}){
   const inCare=cases.filter(c=>c.status==="active").sort((a,b)=>(a.lastName||"").localeCompare(b.lastName||""));
+  const [bf,setBf]=useState(null);
+  const ncTodo=inCare.filter(c=>!c.checkedOut&&!((c.prep?.nameCrop?.v||0)>=CROP_V&&c.prep?.nameCrop?.path)).length;
+  async function prepareStrips(){setBf({i:0,n:ncTodo});const r=await backfillNameCrops(inCare,(c,nc)=>onUpdateCase(c.id,{prep:{...(c.prep||{}),nameCrop:nc}}),(i,n)=>setBf({i,n}));
+    setBf(r.busy?{msg:"Already preparing in the background — check back in a minute."}:{msg:`✓ ${r.made} ready${r.failed?` · ${r.failed} couldn't be done (no MCCD/BO scanned, or not found)`:""}`});}
   const [plates,setPlates]=useState({});const [open,setOpen]=useState(null);const [tab,setTab]=useState("todo");const [q,setQ]=useState("");
   const [pick,setPick]=useState(null); // "+ New Name Plate": choose the funeral director, then the deceased
   const [nsna,setNsna]=useState({}); // MSS NSNA cases get a printed name label instead of an engraved plate
@@ -4872,6 +4876,12 @@ function NamePlatesView({user,cases,onUpdateCase,onBack}){
     <div className="max-w-4xl mx-auto px-4 py-4">
       <button onClick={onBack} className={`${s.btnGhost} w-full mb-4 py-2`}>← BACK TO HOME</button>
       <h2 className="text-xl font-black text-gray-900 mb-1">🪧 Name Plates</h2>
+      <div className="mb-3 flex flex-wrap items-center gap-3 bg-amber-50 border-2 border-amber-300 rounded-xl px-3 py-2">
+        <span className="text-sm text-amber-900 font-bold">✍️ Name &amp; dates from the MCCD / BO: {ncTodo?`${ncTodo} still to prepare`:"ready for everyone in care"}</span>
+        {ncTodo>0&&!bf?.n&&<button type="button" onClick={prepareStrips} className="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-black uppercase">Prepare all now</button>}
+        {bf?.n>0&&bf.i<bf.n&&<span className="text-xs font-black text-amber-900">Preparing {bf.i+1} of {bf.n}…</span>}
+        {bf?.msg&&<span className="text-xs font-black text-amber-900">{bf.msg}</span>}
+      </div>
       <p className="text-sm text-gray-500 mb-4">Every deceased in our care. Open one to check the plate and download it for xTool. A case leaves the in-care lists once the body is checked out; <b>Completed</b> keeps the final version of every plate.</p>
       <button type="button" onClick={()=>setPick({fh:null})} className="w-full mb-4 py-3.5 rounded-2xl bg-green-600 hover:bg-green-700 text-white font-black uppercase tracking-wide">+ New Name Plate</button>
       {pick&&(()=>{const fhs=[...new Map(inCare.map(c=>[c.funeralHomeId,{id:c.funeralHomeId,name:c.funeralHomeName||"Other"}])).values()].sort((a,b)=>a.name.localeCompare(b.name));
@@ -8842,6 +8852,13 @@ export default function App() {
   },[user,lockOpen]);
   function handleComplete(r){setCases(prev=>[r,...prev]);window.scrollTo({top:0,behavior:"smooth"});}
   function handleUpdateCase(id,updates){setCases(prev=>prev.map(c=>c.id===id?{...c,...updates}:c));}
+  // Name & dates strips from the MCCD / BO: prepared in the background for everyone in care
+  // (MSS / Admin devices, at most every 2 hours), so the name plate and check-out never wait
+  const ncKey=cases.filter(c=>!c.checkedOut&&c.status==="active"&&!((c.prep?.nameCrop?.v||0)>=CROP_V&&c.prep?.nameCrop?.path)).map(c=>c.id).join(",");
+  useEffect(()=>{if(!ncKey||!["admin","mss"].includes(user?.role))return;
+    try{const last=+localStorage.getItem("namecrop_bf_at")||0;if(Date.now()-last<2*3600*1000)return;localStorage.setItem("namecrop_bf_at",String(Date.now()));}catch(e){}
+    const t=setTimeout(()=>backfillNameCrops(cases.filter(c=>c.status==="active"),(c,nc)=>handleUpdateCase(c.id,{prep:{...(c.prep||{}),nameCrop:nc}})),8000);
+    return()=>clearTimeout(t);},[ncKey,user?.role]);
   function handlePinUpdate(uid,pin){setUsers(prev=>prev.map(u=>u.id===uid?{...u,pin}:u));}
   function handleAddBooking(b){setCalendarBookings(prev=>[...prev,b]);}
   function handleAddVehicleBooking(b){setVehicleBookings(prev=>[...prev,b]);}
