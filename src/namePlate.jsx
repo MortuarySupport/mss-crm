@@ -1,6 +1,7 @@
 // Name plates: layout, live preview and xTool (SVG) export.
 // Fonts are pre-converted glyph outlines in /public/fonts/np-*.json, so the
 // downloaded SVG is pure shapes — xTool Studio needs no fonts installed.
+import { DocNameStrip } from "./nameCrop.jsx";
 import React, { useState, useEffect } from "react";
 
 export const PLATES = {
@@ -308,7 +309,7 @@ export function NamePlatePreview({ spec }) {
 }
 
 // The editor used in every 2nd Note (and on the Job Sheet for staff)
-export function NamePlateEditor({ value, onChange, person }) {
+export function NamePlateEditor({ value, onChange, person, side }) {
   const v = value || defaultPlate(person);
   const set = patch => onChange({ ...v, ...patch });
   const chip = on => "flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 text-sm font-black transition " + (on ? "bg-gray-900 border-gray-900 text-white" : "bg-white border-gray-200 text-gray-700 hover:border-gray-700");
@@ -375,10 +376,13 @@ export function NamePlateEditor({ value, onChange, person }) {
         </div>
       ))}
       </>}
+      <div className={side ? "grid md:grid-cols-2 gap-3 items-start" : ""}>
+      {side}
       <div className="bg-gray-50 rounded-xl p-3">
         <span className={lbl}>Preview — {(FINISHES[v.finish] || FINISHES.silver).label} {manual ? "" : (PLATES[v.size] || PLATES.large).label + " "}plate</span>
         <NamePlatePreview spec={spec} />
         {!spec.firstName && !spec.lastName && <p className="text-xs text-gray-500 mt-2">The name and dates appear once the deceased's details are filled in.</p>}
+      </div>
       </div>
     </div>
   );
@@ -401,7 +405,7 @@ export function NamePlateModal({ c, plate, person: personIn, onClose, onDownload
             {c.prep?.namePlate?.at && <div className="text-xs font-black text-green-700 mt-1">✓ Downloaded {new Date(c.prep.namePlate.at).toLocaleString("en-AU", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}{c.prep.namePlate.by ? " · " + c.prep.namePlate.by : ""}</div>}</div>
           <button type="button" onClick={onClose} aria-label="Close" className="text-2xl leading-none text-gray-400 hover:text-gray-900 px-2">×</button>
         </div>
-        <NamePlateEditor value={v} onChange={setV} person={person} />
+        <NamePlateEditor value={v} onChange={setV} person={person} side={c?.id ? <DocNameStrip c={c} /> : null} />
         {(PLATES[v.size] || {}).manual ? <>
         <button type="button" disabled={!sets} onClick={async () => { try { await downloadEtchPdf(spec, sets, c); onDownloaded && onDownloaded(v, person); } catch (e) { alert("Couldn't make the PDF: " + e.message); } }} className="w-full mt-5 py-4 rounded-xl bg-gray-900 text-white font-black uppercase text-sm disabled:opacity-40 hover:bg-gray-700">⬇ Download PDF for hand etching</button>
         <p className="text-xs text-gray-500 mt-2">Europag Brass is etched on the manual machine, not the xTool. Print the PDF at 100% (actual size) and follow the wording.</p>

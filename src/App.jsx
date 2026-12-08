@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import DocumentScanner from "./DocumentScanner.jsx";
 import SecondNotes, { DrRefOnly, noteCheckLines } from "./SecondNotes.jsx";
 import { loadSummary, summaryHtml, summaryWindow } from "./dailySummary.js";
+import { DocNameStrip, NameCheckPair, ensureNameCrop } from "./nameCrop.jsx";
 import { FD_EMAIL_TYPES, FD_PREFS_KEY, fdEmailOn, loadFdEmailPrefs, setFdEmailPrefs, getFdEmailPrefs } from "./emailPrefs.js";
 import { pdfRows, parseArrangement, mergeArrangement, placeType as arrPlaceType } from "./arrangement.js";
 import { NamePlateModal, NamePlatePreview, plateName, npAge, npDate, FINISHES, PLATES } from "./namePlate.jsx";
@@ -2156,6 +2157,8 @@ function CheckInFlow({user,cases,onComplete,onUpdateCase,onBack}) {
           });
         }catch(e){console.warn("Doc upload error:",e);}
       }
+      // Cut the name from the MCCD / BO now, ready for the name plate and check-out
+      if(docs.some(d=>READ_LABELS.includes(d.label)))ensureNameCrop({id:record.id,prep:record.prep}).catch(()=>{});
       if(!part&&ARR_FHS.includes(fhId)){const nm=s=>String(s||"").trim().toLowerCase();
         loadArrangements(fhId).then(l=>{const i=l.findIndex(x=>x.status!=="arrived"&&(x.id===arrPick?.id||(nm(x.data.lastName)===nm(record.lastName)&&((x.data.dob&&x.data.dob===record.dob)||(x.data.dod&&x.data.dod===record.dod)))));
           if(i>=0){l[i]={...l[i],status:"arrived",caseId:record.id,caseRef:record.caseRef,arrivedAt:nowIso};return saveArrangements(fhId,l);}}).catch(()=>{});}
@@ -5019,13 +5022,19 @@ function CoNamePlate({c,plate,setPlate}){
       setPlate({...a._plate,firstName:c.firstName,lastName:c.lastName,dob:c.dob,dod:c.dod});}).catch(()=>{});
     return()=>{live=false;};
   },[c.id]);
-  if(!plate||!plate.show||!(plate.show.name||plate.show.dates||plate.show.message))return null;
+  const hasPlate=plate&&plate.show&&(plate.show.name||plate.show.dates||plate.show.message);
+  if(!hasPlate)return(
+    <div className="mb-5 bg-white border-2 border-gray-900 rounded-2xl p-4">
+      <p className="text-xs font-black uppercase tracking-widest text-gray-900 mb-1">Name — check it matches the ID tag{c.prep?.namePlate?.label?" and name label":""}</p>
+      <p className="text-xs text-gray-500 mb-3">The name as written on the death certificate. If anything doesn't match, stop and tell MSS.</p>
+      <DocNameStrip c={c}/>
+    </div>);
   return(
     <div className="mb-5 bg-white border-2 border-gray-900 rounded-2xl p-4">
       <p className="text-xs font-black uppercase tracking-widest text-gray-900 mb-1">Name plate — check it matches the plate on the coffin</p>
-      <p className="text-xs text-gray-500 mb-3">Name, dates, message and finish should be exactly as below. If not, stop and tell MSS.</p>
-      <div className="max-w-md mx-auto"><NamePlatePreview spec={plate}/></div>
-      <p className="text-xs text-gray-500 mt-2 text-center">{(FINISHES[plate.finish]||FINISHES.silver).label} · {(PLATES[plate.size]||PLATES.large).label}</p>
+      <p className="text-xs text-gray-500 mb-3">Name, dates, message and finish should be exactly as below, and the spelling must match the death certificate. If not, stop and tell MSS.</p>
+      <NameCheckPair c={c}><div className="bg-gray-50 rounded-xl p-3"><NamePlatePreview spec={plate}/>
+      <p className="text-xs text-gray-500 mt-2 text-center">{(FINISHES[plate.finish]||FINISHES.silver).label} · {(PLATES[plate.size]||PLATES.large).label}</p></div></NameCheckPair>
     </div>);
 }
 

@@ -27,6 +27,7 @@ const FORMS = resolveForms(RAW_FORMS);
 import TimeButtons from "./TimeButtons.jsx";
 import { arrangementToNote } from "./arrangement.js";
 import { fdEmailOn } from "./emailPrefs.js";
+import { DocNameStrip } from "./nameCrop.jsx";
 const ARR_FHS = ["FH13", "FH11", "FH09", "FH18", "FH06"];
 import { NamePlateEditor, defaultPlate, plateNameProblem, plateImagePng, plateHasWording } from "./namePlate.jsx";
 
@@ -1063,7 +1064,7 @@ export default function SecondNotes({ user, cases, onUpdateCase, onBack, api }) 
       ); })}
       <div id="np-card" className={card}>
         <p className="text-sm font-black uppercase tracking-wide mb-3">Name Plate</p>
-        <NamePlateEditor value={answers._plate||defaultPlate(answers)} onChange={val=>setA("_plate",val)} person={answers}/>
+        <NamePlateEditor value={answers._plate||defaultPlate(answers)} onChange={val=>setA("_plate",val)} person={answers} side={caseId&&caseId!=="none"&&cases.find(x=>x.id===caseId)?<DocNameStrip c={cases.find(x=>x.id===caseId)}/>:null}/>
       </div>
       {isCremation(answers) && isBOCase() && !answers._drref?.token && <div className="rounded-2xl border-2 border-gray-200 bg-gray-50 p-4 mb-4"><p className="text-sm font-black uppercase tracking-wide mb-1">Dr Ref (medical referee)</p><p className="text-sm text-gray-600">Not needed: this is a coroner's case (BO received at check-in).</p></div>}
       {(isCremation(answers) && !isBOCase() || answers._drref?.token) && <DrRefCard answers={answers} setA={setA} files={drFiles} setFiles={setDrFiles} caseDocs={caseDocs} error={errors._drref} pubUrl={pubUrl}

@@ -39,6 +39,16 @@ Rules:
 - usualAddress: ONLY on an MCCD: the deceased's usual residential address (MCCD Part Two "Usual residential address"). Full address on one line, e.g. "12 Smith Street, Parramatta NSW 2150". Never a hospital, nursing home ward, doctor, informant or next-of-kin address unless it is shown as the deceased's usual residence. "" if not shown or on any other document.
 - coronerOffice: only for a Coroner's document, which Coroner's court or office issued it: "Sydney" (including Lidcombe), "Newcastle", "Wollongong", "Canberra", or "".`;
 
+// mode "namebox": where the deceased's name is on the page, so Lumière can show that part of the scan
+const NAMEBOX_PROMPT = (label) => `This is a scanned ${DOC_NAMES[label]} from New South Wales, Australia. Find where the DECEASED person's name is written (not the doctor, informant, next of kin or facility). On the MCCD this is "PART TWO – DETAILS OF DECEASED": 12. Family name and 13. Given name(s).
+
+Reply with ONLY a JSON object, no other text:
+{"namePage":1,"nameBox":[x0,y0,x1,y1],"familyName":"","givenNames":""}
+
+- namePage: the page number (1 = first page) where the deceased's name is written.
+- nameBox: the smallest rectangle containing the deceased's family name AND given name(s) as written, including their printed field labels, as fractions of that page's width and height measured from the top-left corner (0 to 1). Be careful to measure positions on the whole page.
+- familyName / givenNames: exactly as written, letter by letter, in capitals.`;
+
 export const config = { maxDuration: 30 };
 
 export default async function handler(req, res) {
@@ -53,10 +63,11 @@ export default async function handler(req, res) {
 
   let body = req.body;
   if (typeof body === "string") { try { body = JSON.parse(body); } catch (e) { body = {}; } }
-  const { label, images, pdf, pdfUrl } = body || {};
+  const { label, images, pdf, pdfUrl, mode } = body || {};
+  const nameMode = mode === "namebox";
   if (!READABLE.includes(label)) return res.status(400).json({ error: "This document type is not read" });
   // Large PDFs arrive as a link to a temporary copy in our own storage
-  const isUrl = typeof pdfUrl === "string" && pdfUrl.startsWith("https://qhazwfbhbelpcfwczjdb.supabase.co/storage/v1/object/public/Case-documents/tmp-read/") && pdfUrl.length < 300;
+  const isUrl = typeof pdfUrl === "string" && pdfUrl.startsWith("https://qhazwfbhbelpcfwczjdb.supabase.co/storage/v1/object/public/Case-documents/" + (nameMode ? "" : "tmp-read/")) && pdfUrl.length < 400 && !pdfUrl.includes("..");
   const isPdf = !isUrl && typeof pdf === "string" && pdf.length > 0;
   if (isUrl) {}
   else if (isPdf) { if (pdf.length > 4300000) return res.status(400).json({ error: "PDF too large" }); }
@@ -80,7 +91,7 @@ export default async function handler(req, res) {
               : isPdf
               ? [{ type: "document", source: { type: "base64", media_type: "application/pdf", data: pdf } }]
               : images.map(data => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } }))),
-            { type: "text", text: PROMPT(label) },
+            { type: "text", text: nameMode ? NAMEBOX_PROMPT(label) : PROMPT(label) },
           ],
         }],
       }),
@@ -93,6 +104,10 @@ export default async function handler(req, res) {
     let f = {};
     try { f = JSON.parse(m[0]); } catch (e) { f = {}; }
     const s = v => (typeof v === "string" ? v.trim().slice(0, 120) : "");
+    if (nameMode) {
+      const b = Array.isArray(f.nameBox) && f.nameBox.length === 4 && f.nameBox.every(n => typeof n === "number" && n >= 0 && n <= 1) && f.nameBox[2] > f.nameBox[0] && f.nameBox[3] > f.nameBox[1] ? f.nameBox : null;
+      return res.status(200).json({ nameBox: b, namePage: Number.isInteger(f.namePage) && f.namePage > 0 ? f.namePage : 1, familyName: s(f.familyName), givenNames: s(f.givenNames) });
+    }
     const date = v => (/^\d{4}-\d{2}-\d{2}$/.test(s(v)) ? s(v) : "");
     const types = ["MCCD", "Coroners BO", "LE", "VOD", "CRA", "Other"];
     return res.status(200).json({
