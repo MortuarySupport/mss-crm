@@ -4991,7 +4991,7 @@ const padKey=code=>"sigpad_"+code;
 async function padGet(code){try{const r=await sb(`app_settings?key=eq.${padKey(code)}&select=value,updated_at`,{cache:"no-store"});return r?.[0]?JSON.parse(r[0].value):null;}catch(e){return null;}}
 async function padPut(code,v){await sb(`app_settings?on_conflict=key`,{method:"POST",body:JSON.stringify({key:padKey(code),value:JSON.stringify(v),updated_at:new Date().toISOString()}),prefer:"resolution=merge-duplicates,return=representation"});}
 const padCode=()=>{try{return localStorage.getItem("sigpad_code")||"";}catch(e){return "";}};
-function PadButton({title,onImage}){
+function PadButton({title,onImage,big}){
   const [code,setCode]=useState(padCode()),[wait,setWait]=useState(null),[pair,setPair]=useState(false);
   const live=React.useRef(true);useEffect(()=>()=>{live.current=false;},[]);
   async function send(){
@@ -5012,7 +5012,8 @@ function PadButton({title,onImage}){
   function makeCode(){const c=String(Math.floor(1000+Math.random()*9000));try{localStorage.setItem("sigpad_code",c);}catch(e){}setCode(c);}
   return(<div className="mt-2">
     {wait?<div className="flex items-center gap-3 bg-blue-50 border-2 border-blue-300 rounded-xl px-3 py-2"><span className="text-sm font-black text-blue-900">📱 Waiting for the signature on the iPad (code {padCode()})…</span><button type="button" onClick={cancel} className="text-xs font-black underline text-blue-900">Cancel</button></div>
-    :<button type="button" onClick={send} className="px-3 py-2 rounded-xl border-2 border-blue-700 text-blue-800 text-xs font-black uppercase">📱 Sign on the iPad</button>}
+    :<button type="button" onClick={send} className={big?"w-full py-4 rounded-xl bg-blue-700 text-white text-base font-black uppercase":"px-3 py-2 rounded-xl border-2 border-blue-700 text-blue-800 text-xs font-black uppercase"}>📱 Sign on the iPad</button>}
+    {big&&!wait&&<p className="text-[11px] text-gray-400 mt-1">This computer uses the iPad for signatures (code {code}). <button type="button" onClick={()=>{if(window.confirm("Stop using the iPad on this computer? Signatures will be drawn on screen instead.")){try{localStorage.removeItem("sigpad_code");}catch(e){}location.reload();}}} className="underline">Unpair</button></p>}
     {pair&&<div className="mt-2 bg-white border-2 border-gray-900 rounded-xl p-3 text-sm">
       <p className="font-black mb-1">Pair the iPad (once)</p>
       {!code?<button type="button" onClick={makeCode} className="px-3 py-2 rounded-lg bg-gray-900 text-white text-xs font-black uppercase">Make a pairing code</button>
@@ -5067,6 +5068,7 @@ export function SigPadPage(){
 }
 
 function SignaturePad({onSave,title}) {
+  const padOnly = !!padCode(); // this computer is paired with the iPad: sign on the iPad only
   const canvasRef = React.useRef(null);
   const [drawing, setDrawing] = useState(false);
   const [hasSignature, setHasSignature] = useState(false);
@@ -5131,20 +5133,19 @@ function SignaturePad({onSave,title}) {
     <div>
       <div className="border-2 border-gray-300 rounded-xl overflow-hidden bg-white relative">
         <canvas ref={canvasRef} width={500} height={150}
-          className="w-full touch-none cursor-crosshair"
-          onMouseDown={startDraw} onMouseMove={draw} onMouseUp={endDraw} onMouseLeave={endDraw}
-          onTouchStart={startDraw} onTouchMove={draw} onTouchEnd={endDraw}/>
+          className={"w-full touch-none "+(padOnly?"":"cursor-crosshair")}
+          {...(padOnly?{}:{onMouseDown:startDraw,onMouseMove:draw,onMouseUp:endDraw,onMouseLeave:endDraw,onTouchStart:startDraw,onTouchMove:draw,onTouchEnd:endDraw})}/>
         {!hasSignature && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-            <p className="text-gray-300 font-bold uppercase text-sm">Sign here with your finger</p>
+            <p className="text-gray-300 font-bold uppercase text-sm">{padOnly?"The signature from the iPad appears here":"Sign here with your finger"}</p>
           </div>
         )}
       </div>
       <div className="flex justify-between items-center mt-2">
-        <p className="text-xs text-gray-400 font-bold uppercase">Draw your signature above</p>
+        <p className="text-xs text-gray-400 font-bold uppercase">{padOnly?"Sign on the iPad":"Draw your signature above"}</p>
         {hasSignature && <button onClick={clear} className="text-xs font-black text-red-400 hover:text-red-600 uppercase">Clear</button>}
       </div>
-      <PadButton title={title} onImage={fromPad}/>
+      <PadButton title={title} onImage={fromPad} big={padOnly}/>
     </div>
   );
 }
@@ -5499,8 +5500,7 @@ function CheckOutFlow({user,cases,onUpdateCase,onBack}) {
                 value={signature?.name||""}
                 onChange={e=>setSignature(prev=>({...prev,name:e.target.value}))}/>
             </Field>
-            <div className="flex gap-2 mb-3">{[["sign","✍️ Sign"],["photo","📷 Take photo instead"]].map(([k,l])=><button key={k} type="button" onClick={()=>setSigMode(k)} className={"flex-1 py-3 rounded-xl border-2 text-sm font-black uppercase "+(sigMode===k?"bg-gray-900 border-gray-900 text-white":"border-gray-300 text-gray-600")}>{l}</button>)}</div>
-            {sigMode==="sign"?<Field label="SIGNATURE — DRAW WITH FINGER OR PEN" required>
+            {sigMode==="sign"?<Field label={padCode()?"SIGNATURE — ON THE IPAD":"SIGNATURE — DRAW WITH FINGER OR PEN"} required>
               <SignaturePad title={`Check-out — ${String(selCase?.lastName||"").toUpperCase()}, ${selCase?.firstName||""}: please sign`} onSave={sig=>setSignature(prev=>({...prev,pad:sig}))}/>
             </Field>:<Field label="PHOTO OF THE PERSON COLLECTING" required>
               <CameraCapture onCapture={url=>setSignature(prev=>({...prev,photo:url}))}/>
@@ -6410,14 +6410,13 @@ function AshesRegister({user,cases,onBack}){
         <div className="text-xs font-black uppercase text-gray-500 mb-1">Signature</div>
         <div style={{border:"2px solid #e5e7eb",borderRadius:"12px",background:"#fff",overflow:"hidden"}}>
           <canvas ref={canvasRef} width={600} height={200}
-            style={{display:"block",width:"100%",height:"160px",touchAction:"none",cursor:"crosshair"}}
-            onMouseDown={startDraw} onMouseMove={draw} onMouseUp={endDraw} onMouseLeave={endDraw}
-            onTouchStart={startDraw} onTouchMove={draw} onTouchEnd={endDraw}/>
+            style={{display:"block",width:"100%",height:"160px",touchAction:"none",cursor:padCode()?"default":"crosshair"}}
+            {...(padCode()?{}:{onMouseDown:startDraw,onMouseMove:draw,onMouseUp:endDraw,onMouseLeave:endDraw,onTouchStart:startDraw,onTouchMove:draw,onTouchEnd:endDraw})}/>
         </div>
         <div className="flex items-center justify-between mt-1">
           {hasSig?<button type="button" onClick={clearSig} className="text-xs font-black text-red-400 uppercase">Clear</button>:<p className="text-xs text-gray-400">Draw signature above</p>}
         </div>
-        <PadButton title="Ashes register — please sign" onImage={img=>{const c=canvasRef.current;if(!c)return;const im=new Image();im.onload=()=>{const g=c.getContext("2d");g.clearRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);const d=c.toDataURL();savedImageRef.current=d;setSigData(d);setHasSig(true);};im.src=img;}}/>
+        <PadButton big={!!padCode()} title="Ashes register — please sign" onImage={img=>{const c=canvasRef.current;if(!c)return;const im=new Image();im.onload=()=>{const g=c.getContext("2d");g.clearRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);const d=c.toDataURL();savedImageRef.current=d;setSigData(d);setHasSig(true);};im.src=img;}}/>
       </div>
     );
   }
@@ -8757,7 +8756,7 @@ const KIOSK_CHEAT={
     ["Pacemaker","⚠ Pacemaker not removed? STOP. Do not take them to a crematorium. Call MSS."],
     ["Checklist","Name plate · ID tag · Collect paperwork · Erase from board · Valuables (or ✓ CHECK ALL)."],
     ["💍 Valuables","Collected by Driver (check against the bag and sign) · by Funeral Director · or Remaining at MSS."],
-    ["Finish","Destination › print your name › ✍️ sign or 📷 take your photo › ✓ SUBMIT › ✓ CONFIRM CHECK OUT."],
+    ["Finish","Destination › print your name › sign (on the iPad at MSS) › ✓ SUBMIT › ✓ CONFIRM CHECK OUT."],
   ],warn:"Doesn't match? Don't take them. Call MSS."},
 };
 function KioskCheat({k}){const c=KIOSK_CHEAT[k];const th=k==="in"?{bg:"#f0fdf4",bd:"#bbf7d0",dot:"#15803d",line:"#dcfce7"}:{bg:"#fef2f2",bd:"#fecaca",dot:"#b91c1c",line:"#fee2e2"};return(
