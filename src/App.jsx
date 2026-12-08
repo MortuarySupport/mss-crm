@@ -658,7 +658,7 @@ function ApprovalsView({user,cases,onUpdateCase,onBack}){
               <span className="font-bold uppercase">Prep: <span className="text-gray-800">{(c.prep?.prepOptions||[]).map(p=>PREP_OPTIONS.find(x=>x.label===p)?.short||p).join(", ")||"—"}</span></span>
               <span className="font-bold uppercase">Disposition: <span className="text-gray-800">{c.prep?.disposition||"—"}</span></span>
               <span className="font-bold uppercase">Destination: <span className="text-gray-800">{c.checkout?.destination||"—"}</span></span>
-              <span className="font-bold uppercase">Signed: <span className="text-gray-800">{c.checkout?.signedName||"—"}</span></span>
+              <span className="font-bold uppercase">Signed: <span className="text-gray-800">{c.checkout?.signedName||"—"}</span>{c.checkout?.photoPath&&<a href={getDocumentUrl(c.checkout.photoPath.split("/").map(encodeURIComponent).join("/"))} target="_blank" rel="noreferrer" className="ml-1 underline text-gray-800">📷 photo</a>}</span>
               <span className="font-bold uppercase">Billable: <span className="text-gray-800">{Object.keys(c.billable||{}).filter(k=>c.billable[k]).length} items</span></span>
             </div>
             <button onClick={()=>approveCase(c)}
@@ -4943,6 +4943,31 @@ function NamePlatesView({user,cases,onUpdateCase,onBack}){
 }
 
 // ─── CHECK OUT ────────────────────────────────────────────────────────────────
+// 📷 Driver photo from the computer's camera — an alternative to drawing a signature at check-out
+function CameraCapture({onCapture}){
+  const vRef=React.useRef(null),stream=React.useRef(null);
+  const [shot,setShot]=useState(null),[err,setErr]=useState(""),[ready,setReady]=useState(false);
+  async function start(){setErr("");setReady(false);
+    try{stream.current=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:1280},height:{ideal:720}},audio:false});
+      if(vRef.current){vRef.current.srcObject=stream.current;await vRef.current.play();setReady(true);}}
+    catch(e){setErr(e&&e.name==="NotAllowedError"?"Camera blocked. Click the camera icon in the address bar and choose Allow, then try again.":"No camera found on this device.");}}
+  function stop(){(stream.current?.getTracks()||[]).forEach(t=>t.stop());stream.current=null;}
+  useEffect(()=>{if(!shot)start();return stop;},[shot]);
+  function take(){const v=vRef.current;if(!v||!v.videoWidth)return;const k=Math.min(1,960/v.videoWidth);const cv=document.createElement("canvas");cv.width=Math.round(v.videoWidth*k);cv.height=Math.round(v.videoHeight*k);
+    const g=cv.getContext("2d");g.drawImage(v,0,0,cv.width,cv.height);
+    g.fillStyle="rgba(0,0,0,.55)";g.fillRect(0,cv.height-30,cv.width,30);g.fillStyle="#fff";g.font="bold 16px Arial";g.fillText("Lumière check-out · "+new Date().toLocaleString("en-AU"),10,cv.height-10);
+    const url=cv.toDataURL("image/jpeg",0.8);stop();setShot(url);onCapture(url);}
+  if(shot)return(<div><img src={shot} alt="Driver" className="w-full max-w-md rounded-xl border-2 border-gray-200"/>
+    <button type="button" onClick={()=>{setShot(null);onCapture(null);}} className="mt-2 px-4 py-2 rounded-xl border-2 border-gray-300 text-sm font-black uppercase text-gray-700">↻ Retake</button></div>);
+  return(<div>
+    <div className="relative w-full max-w-md rounded-xl overflow-hidden bg-gray-900 aspect-video"><video ref={vRef} playsInline muted className="w-full h-full object-cover" style={{transform:"scaleX(-1)"}}/>
+      {!ready&&!err&&<div className="absolute inset-0 flex items-center justify-center text-white text-sm">Starting camera…</div>}</div>
+    {err?<p className="mt-2 text-sm font-bold text-red-700">{err} <button type="button" onClick={start} className="underline">Try again</button></p>
+    :<button type="button" onClick={take} disabled={!ready} className="mt-2 w-full max-w-md py-3 rounded-xl bg-gray-900 text-white font-black uppercase disabled:opacity-40">📸 Take photo</button>}
+    <p className="text-xs text-gray-500 mt-1">Look at the camera at the top of the screen. The photo is kept with this check-out instead of a signature.</p>
+  </div>);
+}
+
 function SignaturePad({onSave}) {
   const canvasRef = React.useRef(null);
   const [drawing, setDrawing] = useState(false);
@@ -5060,7 +5085,7 @@ function CheckOutFlow({user,cases,onUpdateCase,onBack}) {
   const [disposition,setDisposition]=useState("");
   const [destination,setDestination]=useState("");
   const [otherDestination,setOtherDestination]=useState("");
-  const [signature,setSignature]=useState(null);
+  const [signature,setSignature]=useState(null),[sigMode,setSigMode]=useState("sign");
   const [errors,setErrors]=useState({});
   const [done,setDone]=useState(false);
   const [coMail,setCoMail]=useState(null);
@@ -5118,7 +5143,7 @@ function CheckOutFlow({user,cases,onUpdateCase,onBack}) {
     if(!destination) e.destination="Please select a destination";
     if(destination==="Other"&&!otherDestination.trim()) e.destination="Please enter destination";
     if(!signature?.name?.trim()) e.signature="Full name is required";
-    else if(!signature?.pad) e.signature="Signature drawing is required";
+    else if(sigMode==="photo"?!signature?.photo:!signature?.pad) e.signature=sigMode==="photo"?"Take the photo":"Signature drawing is required";
     return e;
   }
 
@@ -5126,7 +5151,9 @@ function CheckOutFlow({user,cases,onUpdateCase,onBack}) {
     const e=validate();
     if(Object.keys(e).length){setErrors(e);window.scrollTo({top:0,behavior:"smooth"});return;}
     setSaving(true);
-    const coData={checklist,disposition,destination:finalDestination,valuablesStatus,signedName:signature?.name,signatureImage:signature?.pad,checkedOutAt:(coAdmin&&coTimeEdited?checkoutTime:new Date()).toISOString(),checkedOutBy:user.name,...(coAdmin&&coTimeEdited?{checkedOutAtSetBy:user.name}:{}),checkedOutRole:checkoutRole};
+    let photoPath="";
+    if(sigMode==="photo"&&signature?.photo){try{const blob=await (await fetch(signature.photo)).blob();photoPath=await uploadDocument(selCase.id,new File([blob],"photo.jpg",{type:"image/jpeg"}),"Check Out Photo");}catch(e){setSaving(false);return alert("Couldn't save the photo — check the internet connection and try again.");}}
+    const coData={checklist,disposition,destination:finalDestination,valuablesStatus,signedName:signature?.name,signatureImage:sigMode==="photo"?null:signature?.pad,...(photoPath?{photoPath}:{}),checkedOutAt:(coAdmin&&coTimeEdited?checkoutTime:new Date()).toISOString(),checkedOutBy:user.name,...(coAdmin&&coTimeEdited?{checkedOutAtSetBy:user.name}:{}),checkedOutRole:checkoutRole};
     try{
       await updateCase(selCase.id,{checked_out:true,checkout_data:coData,status:"pending-lock"});
       onUpdateCase(selCase.id,{checkedOut:true,checkout:coData,status:"pending-lock"});
@@ -5151,7 +5178,8 @@ function CheckOutFlow({user,cases,onUpdateCase,onBack}) {
         <p className="text-green-700 font-semibold">{selCase.firstName} {selCase.lastName} has departed</p>
         <p className="text-gray-500 text-sm mt-2">{fmtDT(new Date().toISOString())}</p>
         <p className="text-gray-700 font-black uppercase mt-2">{signature?.name}</p>
-        {signature?.pad&&<img src={signature.pad} alt="Signature" className="mt-3 mx-auto border border-gray-200 rounded-lg max-h-20 bg-white"/>}
+        {sigMode==="photo"&&signature?.photo&&<img src={signature.photo} alt="Photo" className="mt-3 mx-auto rounded-lg max-h-40 border border-gray-200"/>}
+        {sigMode!=="photo"&&signature?.pad&&<img src={signature.pad} alt="Signature" className="mt-3 mx-auto border border-gray-200 rounded-lg max-h-20 bg-white"/>}
       </div>
       {coMail&&<>
         <button type="button" onClick={async()=>{if(coMailSent==="sending")return;setCoMailSent("sending");if(await sendAppEmail(decodeURIComponent(coMail.to),decodeURIComponent(coMail.subj),decodeURIComponent(coMail.body))){setCoMailSent("sent");return;}window.location.href=`mailto:${coMail.to}?subject=${coMail.subj}&body=${coMail.body}`;setCoMailSent("mailto");}}
@@ -5368,9 +5396,12 @@ function CheckOutFlow({user,cases,onUpdateCase,onBack}) {
                 value={signature?.name||""}
                 onChange={e=>setSignature(prev=>({...prev,name:e.target.value}))}/>
             </Field>
-            <Field label="SIGNATURE — DRAW WITH FINGER" required>
+            <div className="flex gap-2 mb-3">{[["sign","✍️ Sign"],["photo","📷 Take photo instead"]].map(([k,l])=><button key={k} type="button" onClick={()=>setSigMode(k)} className={"flex-1 py-3 rounded-xl border-2 text-sm font-black uppercase "+(sigMode===k?"bg-gray-900 border-gray-900 text-white":"border-gray-300 text-gray-600")}>{l}</button>)}</div>
+            {sigMode==="sign"?<Field label="SIGNATURE — DRAW WITH FINGER OR PEN" required>
               <SignaturePad onSave={sig=>setSignature(prev=>({...prev,pad:sig}))}/>
-            </Field>
+            </Field>:<Field label="PHOTO OF THE PERSON COLLECTING" required>
+              <CameraCapture onCapture={url=>setSignature(prev=>({...prev,photo:url}))}/>
+            </Field>}
           </div>
 
           <button onClick={handleComplete} disabled={saving}
@@ -8622,7 +8653,7 @@ const KIOSK_CHEAT={
     ["Pacemaker","⚠ Pacemaker not removed? STOP. Do not take them to a crematorium. Call MSS."],
     ["Checklist","Name plate · ID tag · Collect paperwork · Erase from board · Valuables (or ✓ CHECK ALL)."],
     ["💍 Valuables","Collected by Driver (check against the bag and sign) · by Funeral Director · or Remaining at MSS."],
-    ["Finish","Destination › print your name › sign › ✓ SUBMIT › ✓ CONFIRM CHECK OUT."],
+    ["Finish","Destination › print your name › ✍️ sign or 📷 take your photo › ✓ SUBMIT › ✓ CONFIRM CHECK OUT."],
   ],warn:"Doesn't match? Don't take them. Call MSS."},
 };
 function KioskCheat({k}){const c=KIOSK_CHEAT[k];const th=k==="in"?{bg:"#f0fdf4",bd:"#bbf7d0",dot:"#15803d",line:"#dcfce7"}:{bg:"#fef2f2",bd:"#fecaca",dot:"#b91c1c",line:"#fee2e2"};return(
