@@ -40,14 +40,19 @@ Rules:
 - coronerOffice: only for a Coroner's document, which Coroner's court or office issued it: "Sydney" (including Lidcombe), "Newcastle", "Wollongong", "Canberra", or "".`;
 
 // mode "namebox": where the deceased's name is on the page, so Lumière can show that part of the scan
-const NAMEBOX_PROMPT = (label) => `This is a scanned ${DOC_NAMES[label]} from New South Wales, Australia. Find the section with the DECEASED person's details (not the doctor, informant, next of kin or facility): their name, date of death and date of birth.
-On the NSW MCCD this is "PART TWO – DETAILS OF DECEASED": from that heading down to and including the row with 15. Date of birth, 16. Age, 17. Sex and 18. Country of birth (fields 12 to 18). Other MCCD versions and Coroner's orders look different: find the same details wherever they are.
+const NAMEBOX_PROMPT = (label) => `This is a scanned ${DOC_NAMES[label]} from New South Wales, Australia (one image per page). Each image has a red RULER down its left edge: the numbers are the percentage of the page height from the top (0 = top edge, 100 = bottom edge), with a faint red line every 2.5%.
+
+Find the section with the DECEASED person's details (not the doctor, informant, next of kin or facility): their family name, given name(s), date of death and date of birth.
+On the NSW MCCD this is "PART TWO – DETAILS OF DECEASED": from that dark heading bar down to the row with 15. Date of birth / 16. Age / 17. Sex (fields 12 to 17). Other MCCD versions and Coroner's orders look different: find the same details wherever they are.
+
+Using the ruler, read:
+- top: the ruler value just ABOVE the section heading (or above the family name label if there is no heading)
+- bottom: the ruler value just BELOW the date of birth row (include the date of birth boxes completely)
 
 Reply with ONLY a JSON object, no other text:
-{"namePage":1,"nameBox":[x0,y0,x1,y1],"familyName":"","givenNames":""}
-
-- namePage: the page number (1 = first page) where these details are written.
-- nameBox: one rectangle covering the deceased's section heading (if any), family name, given name(s), date of death and date of birth (with age and sex if they sit on the same rows), including the printed labels, as fractions of that page's width and height measured from the top-left corner (0 to 1). Measure positions on the whole page.
+{"namePage":1,"top":0,"bottom":0,"familyName":"","givenNames":""}
+- namePage: which image (1 = first) has these details.
+- top / bottom: numbers read from the red ruler (0 to 100). Look carefully at which ruler lines the heading and the date of birth row sit between.
 - familyName / givenNames: exactly as written, letter by letter, in capitals.`;
 
 export const config = { maxDuration: 30 };
@@ -106,8 +111,8 @@ export default async function handler(req, res) {
     try { f = JSON.parse(m[0]); } catch (e) { f = {}; }
     const s = v => (typeof v === "string" ? v.trim().slice(0, 120) : "");
     if (nameMode) {
-      const b = Array.isArray(f.nameBox) && f.nameBox.length === 4 && f.nameBox.every(n => typeof n === "number" && n >= 0 && n <= 1) && f.nameBox[2] > f.nameBox[0] && f.nameBox[3] > f.nameBox[1] ? f.nameBox : null;
-      return res.status(200).json({ nameBox: b, namePage: Number.isInteger(f.namePage) && f.namePage > 0 ? f.namePage : 1, familyName: s(f.familyName), givenNames: s(f.givenNames) });
+      const top = Number(f.top), bottom = Number(f.bottom), ok = top >= 0 && bottom <= 100 && bottom - top >= 3;
+      return res.status(200).json({ top: ok ? top / 100 : null, bottom: ok ? bottom / 100 : null, namePage: Number.isInteger(f.namePage) && f.namePage > 0 ? f.namePage : 1, familyName: s(f.familyName), givenNames: s(f.givenNames) });
     }
     const date = v => (/^\d{4}-\d{2}-\d{2}$/.test(s(v)) ? s(v) : "");
     const types = ["MCCD", "Coroners BO", "LE", "VOD", "CRA", "Other"];
