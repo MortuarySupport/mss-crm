@@ -531,6 +531,84 @@ export default function SecondNotes({ user, cases, onUpdateCase, onBack, api }) 
   }
   const [answers, setAnswers] = useState({});
   const [errors, setErrors] = useState({});
+  // 📄 Upload the FD's own 2nd note (PDF or photos): read it and fill in the form
+  const [rd, setRd] = useState({ busy: false, msg: "", err: "" });
+  async function readOwnNote(fileList) {
+    let files = Array.from(fileList || []); if (!files.length || !form) return;
+    setRd({ busy: true, msg: "Reading your 2nd note… this can take up to a minute.", err: "" });
+    const H = { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY };
+    const put = async (path, body, type) => { const r = await fetch(`${SUPABASE_URL}/storage/v1/object/${STORAGE_BUCKET}/${path}`, { method: "POST", headers: { ...H, "Content-Type": type, "x-upsert": "true" }, body }); if (!r.ok) throw new Error("upload"); };
+    const b64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(f); });
+    let tmp = "";
+    try {
+      if (api.heicToJpeg && files.some(x => /heic|heif/i.test(x.type) || /\.(heic|heif)$/i.test(x.name))) files = await Promise.all(files.map(x => /heic|heif/i.test(x.type) || /\.(heic|heif)$/i.test(x.name) ? api.heicToJpeg(x).catch(() => x) : x));
+      const isPdf = x => x.type === "application/pdf" || /\.pdf$/i.test(x.name);
+      const pdfF = files.find(isPdf), imgs = files.filter(x => !isPdf(x) && /^image\//.test(x.type));
+      if (/\.docx?$/i.test(files[0].name)) throw new Error("Word files can't be read — please save it as a PDF (File › Save As › PDF) or take a photo.");
+      let body = { fields: allFields(form).filter(f => !f.auto).map(f => ({ id: f.id, label: f.label, type: f.type, options: f.options })) };
+      if (pdfF) {
+        if (pdfF.size > 30 * 1024 * 1024) throw new Error("That PDF is over 30 MB — too large to read.");
+        if (pdfF.size > 3 * 1024 * 1024) { tmp = `tmp-read/${Date.now()}_${Math.random().toString(36).slice(2)}.pdf`; await put(tmp, pdfF, "application/pdf"); body.pdfUrl = `${SUPABASE_URL}/storage/v1/object/public/${STORAGE_BUCKET}/${tmp}`; }
+        else body.pdf = await b64(pdfF);
+      } else if (imgs.length) {
+        if (imgs.length > 8) throw new Error("Up to 8 photos at a time, please.");
+        body.images = await Promise.all(imgs.map(api.imgToJpeg));
+      } else throw new Error("Please choose a PDF or photos of the 2nd note.");
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 58000);
+      let r, j;
+      try { r = await fetch("/api/read-second-note", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal }); j = await r.json().catch(() => ({})); } finally { clearTimeout(t); }
+      if (r.status === 503) throw new Error("Auto-read isn't switched on yet.");
+      if (!r.ok) throw new Error(j.error || "Error " + r.status);
+      // Keep the original with the note so MSS can check it
+      let src = null;
+      try {
+        const orig = pdfF || (imgs.length > 1 && api.imagesToPdf ? await api.imagesToPdf(imgs) : imgs[0]);
+        const ext = (pdfF || imgs.length > 1) ? ".pdf" : ".jpg", nm = `${String(fhName || "FD").replace(/[^A-Za-z0-9]/g, "_")}_own_2nd_note${ext}`;
+        const path = `second-notes/originals/${Date.now()}_${Math.random().toString(36).slice(2, 7)}${ext}`;
+        await put(path, orig, ext === ".pdf" ? "application/pdf" : "image/jpeg"); src = { path, name: nm, at: new Date().toISOString() };
+      } catch (e) {}
+      const got = fillFromRead(j.answers || {}, src);
+      setRd({ busy: false, msg: got.length ? `Filled in ${got.length} answer${got.length > 1 ? "s" : ""} from your 2nd note: ${got.join(", ")}.${j.notes ? " Note: " + j.notes : ""} Please check every answer before you submit.` : "Nothing new to fill in from that document (anything already answered is kept). Please check the form.", err: "" });
+    } catch (e) {
+      setRd({ busy: false, msg: "", err: e.name === "AbortError" ? "Reading took too long. Please try again, or fill the form in by hand." : (e.message || "Couldn't read that file.") });
+    } finally { if (tmp) fetch(`${SUPABASE_URL}/storage/v1/object/${STORAGE_BUCKET}/${tmp}`, { method: "DELETE", headers: H }).catch(() => {}); }
+  }
+  function fillFromRead(raw, src) {
+    const fl = allFields(form), got = [], up = {};
+    const low = x => String(x || "").trim().toLowerCase();
+    for (const f of fl) {
+      if (f.auto) continue;
+      let v = raw[f.id];
+      if (v == null || v === "") continue;
+      if (["text", "textarea", "place"].includes(f.type)) { if (typeof v !== "string") continue; }
+      else if (f.type === "date") { if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) continue; }
+      else if (f.type === "time") { const m = String(v).match(/^(\d{1,2}):(\d{2})$/); if (!m || +m[1] > 23 || +m[2] > 59) continue; v = m[1].padStart(2, "0") + ":" + m[2]; }
+      else if (f.type === "choice") {
+        const o = (f.options || []).find(o => low(o.v) === low(v));
+        if (o) { v = o.v; if (o.other && typeof raw[f.id + "Other"] === "string" && raw[f.id + "Other"].trim()) up[f.id + "Other"] = raw[f.id + "Other"].trim(); }
+        else { const oth = (f.options || []).find(o => o.other); if (!oth || typeof v !== "string") continue; up[f.id + "Other"] = v; v = oth.v; }
+      }
+      else if (f.type === "multi") { if (!Array.isArray(v)) continue; v = (f.options || []).filter(o => v.some(x => low(x) === low(o.v))).map(o => o.v); if (!v.length) continue; }
+      else if (f.type === "check") { if (typeof v !== "boolean") continue; }
+      else continue;
+      up[f.id] = v; got.push(f.label);
+    }
+    // Only fill what's still empty: never overwrite an answer already given
+    Object.keys(up).forEach(k => { if (!isEmpty(answers[k])) delete up[k]; });
+    setAnswers(a => {
+      const n = { ...a };
+      Object.entries(up).forEach(([k, v]) => { if (isEmpty(n[k])) n[k] = v; });
+      const ageF = fl.find(f => f.auto === "age"); if (ageF && n.dob && n.dod) n[ageF.id] = calcAge(n.dob, n.dod);
+      if (src) n._ownNote = src;
+      return n;
+    });
+    // Not chosen a case yet: pick the one in our care with the same name
+    if (!caseId && up.lastName) {
+      const c = fhCases.filter(c => normName(c.lastName) === normName(up.lastName) && (!up.firstName || normName(c.firstName).startsWith(normName(up.firstName).slice(0, 3))));
+      if (c.length === 1) setTimeout(() => pickCase(c[0].id), 0);
+    }
+    return Object.keys(up).filter(k => !k.endsWith("Other")).map(k => fl.find(f => f.id === k)?.label || k).filter((x, i, a) => a.indexOf(x) === i);
+  }
   const [busy, setBusy] = useState(false);
   const [nsnaShowAll, setNsnaShowAll] = useState(false);
   // NSNA (no service, no attendance): only show sections that still matter
@@ -658,7 +736,7 @@ export default function SecondNotes({ user, cases, onUpdateCase, onBack, api }) 
     const arr = allFields(form).find(f => f.id === "arrangedBy");
     const first = (user?.name || "").split(" ")[0].toLowerCase();
     const pre = arr?.type === "choice" ? (arr.options.find(o => o.v.toLowerCase() === first)?.v || "") : (user?.name || "");
-    setAnswers({ arrangedBy: pre }); setCaseId(""); setArrMsg(""); setErrors({}); setDone(null); setEditing(null); setView("form");
+    setAnswers({ arrangedBy: pre }); setCaseId(""); setArrMsg(""); setRd({ busy: false, msg: "", err: "" }); setErrors({}); setDone(null); setEditing(null); setView("form");
   }
   function startEdit(note) {
     setDrFiles({});
@@ -906,6 +984,7 @@ export default function SecondNotes({ user, cases, onUpdateCase, onBack, api }) 
               {n.status === "linked"
                 ? <span className="text-xs font-black uppercase text-green-700">✓ On Job Card · {n.case_ref}</span>
                 : <span className="text-xs font-black uppercase text-amber-600">⏳ Not in care yet</span>}
+              {n.answers?._ownNote?.path && <a href={pubUrl(n.answers._ownNote.path)} target="_blank" rel="noreferrer" className="text-xs font-black uppercase text-blue-700 underline">📄 FD's own 2nd note</a>}
               {n.answers?._drref?.token && (n.answers._drref.receivedAt
                 ? <span className="text-xs font-black uppercase text-green-700">✓ Dr Ref received</span>
                 : <span className="text-xs font-black uppercase text-blue-700">⏳ Dr Ref requested</span>)}
@@ -1008,6 +1087,18 @@ export default function SecondNotes({ user, cases, onUpdateCase, onBack, api }) 
         <div className="text-xs font-black uppercase tracking-widest text-gray-400">{fhName}</div>
         <div className="text-lg font-black">{form.title}</div>
         {editing && <div className="mt-2 text-xs font-black uppercase text-orange-600">✎ Editing — first sent {when(editing.submitted_at)}{editing.edit_count > 0 ? ` · ${editing.edit_count} previous edit${editing.edit_count > 1 ? "s" : ""}` : ""}</div>}
+      </div>
+      <div className={card + " border-2 border-blue-200 bg-blue-50/40"}>
+        <p className="text-sm font-black uppercase tracking-wide">📄 Have your own 2nd note?</p>
+        <p className="text-xs text-gray-600 mt-1 mb-3">Upload it (PDF or photos of each page) and we'll read it and fill in this form for you. You check the answers, then submit.</p>
+        <label className={btn + " block text-center border-blue-700 text-blue-900 bg-white cursor-pointer" + (rd.busy ? " opacity-50 pointer-events-none" : "")}>
+          {rd.busy ? "⏳ Reading…" : answers._ownNote ? "📄 Upload another" : "📄 Upload 2nd note"}
+          <input type="file" accept="application/pdf,image/*,.heic,.heif" multiple className="hidden" disabled={rd.busy} onChange={e => { readOwnNote(e.target.files); e.target.value = ""; }} />
+        </label>
+        {rd.busy && <p className="mt-3 text-xs font-bold text-blue-900">{rd.msg}</p>}
+        {!rd.busy && rd.msg && <p className="mt-3 text-xs font-bold text-blue-900 bg-white border-2 border-blue-200 rounded-xl px-3 py-2">✓ {rd.msg}</p>}
+        {rd.err && <p className="mt-3 text-xs font-bold text-red-700 bg-red-50 border-2 border-red-200 rounded-xl px-3 py-2">⚠ {rd.err}</p>}
+        {answers._ownNote?.path && <a href={pubUrl(answers._ownNote.path)} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs font-bold underline text-blue-900">View the uploaded 2nd note</a>}
       </div>
       {form.nsna && (
         <div className={card + (answers._nsna ? " border-2 border-gray-900" : "")}>
