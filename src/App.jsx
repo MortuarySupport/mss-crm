@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import DocumentScanner from "./DocumentScanner.jsx";
+import { timeSlots } from "./TimeButtons.jsx";
 import SecondNotes, { DrRefOnly, noteCheckLines } from "./SecondNotes.jsx";
 import { loadSummary, summaryHtml, summaryWindow } from "./dailySummary.js";
 import { DocNameStrip, NameCheckPair, ensureNameCrop, backfillNameCrops, CROP_V } from "./nameCrop.jsx";
@@ -206,11 +207,7 @@ const OTHER_ITEMS = {
   "Case Type":["Individual","List A","Covid","Infectious Case","Reconstruction"],
 };
 const CHECKOUT_ITEMS = ["Check Name Plate","Check ID Tag","Collect Paperwork","Erase from Board","Check / Collect Valuables"];
-const VIEWING_SLOTS = [];
-for(let h=9;h<=21;h++){
-  VIEWING_SLOTS.push(`${String(h).padStart(2,"0")}:00`);
-  if(h<21) VIEWING_SLOTS.push(`${String(h).padStart(2,"0")}:30`);
-}
+const VIEWING_SLOTS = timeSlots(9,21);
 
 const TRANSFER_BY_PRESETS = { "All Hours":["Jimmy","Jacquie","Peter","James"], "MSS":["Angus","Peter","Scott"] };
 const TRANSFER_BY_COMPANIES_PRIMARY = ["All Hours","MSS","Statewide","FD","OTHER"];
@@ -379,7 +376,11 @@ function next4WeekDates() {
 }
 function getBookedSlots(cases,excludeId) {
   const b=new Set();
-  cases.filter(c=>c.id!==excludeId&&c.prep?.viewingSlot).forEach(c=>b.add(c.prep.viewingSlot));
+  cases.filter(c=>c.id!==excludeId&&c.prep?.viewingSlot).forEach(c=>{
+    const[d,t]=String(c.prep.viewingSlot).split("_");b.add(c.prep.viewingSlot);if(!t)return;
+    const[h,m]=t.split(":").map(Number),st=h*60+(m||0),len=c.prep.viewingDuration==="2 HR"?120:60;
+    for(let x=st;x<st+len;x+=15)b.add(`${d}_${String(Math.floor(x/60)).padStart(2,"0")}:${String(x%60).padStart(2,"0")}`);
+  });
   return b;
 }
 function twoWeeksAgo() { const d=new Date(); d.setDate(d.getDate()-14); return d; }
@@ -6755,7 +6756,7 @@ function MasterCalendar({cases,calendarBookings,vehicleBookings}){
     const slot=fullSlot(c.prep);if(!slot) return;
     const[date,time]=slot.split("_");
     if(!weekDates.includes(date)) return;
-    const isHalf=time.includes(":30");
+    const isHalf=parseInt(time.split(":")[1]||0)>=30;
     const hour=parseInt(time.split(":")[0]);
     const vDurRaw=c.prep?.viewingDuration||"1 HR";
     const vSlots=vDurRaw==="2 HR"?4:2;
@@ -6773,7 +6774,7 @@ function MasterCalendar({cases,calendarBookings,vehicleBookings}){
     if(!b.slot||!String(b.slot).includes("_")) return;
     const[date,time]=b.slot.split("_");
     if(!weekDates.includes(date)) return;
-    const isHalf=time.includes(":30");
+    const isHalf=parseInt(time.split(":")[1]||0)>=30;
     const hour=parseInt(time.split(":")[0]);
     const dur=b.duration||"1 HOUR";
     const slots=dur==="2 HOURS"?4:2;
@@ -8340,7 +8341,7 @@ function CalendarView({user,cases,calendarBookings,onAddBooking,onUpdateBooking,
   cases.filter(c=>c.prep?.viewingSlot&&c.prep?.viewing==="Yes").forEach(c=>{
     const slot=fullSlot(c.prep);if(!slot) return;
     const[date,time]=slot.split("_");
-    const isHalf=time.includes(":30");
+    const isHalf=parseInt(time.split(":")[1]||0)>=30;
     const hour=parseInt(time.split(":")[0]);
     const key=`${date}_${hour}_${isHalf?"half":"full"}_ViewingRoom`;
     const fhName1=FUNERAL_HOMES.find(f=>f.id===c.funeralHomeId)?.name||c.funeralHomeName||"";
@@ -8357,7 +8358,7 @@ function CalendarView({user,cases,calendarBookings,onAddBooking,onUpdateBooking,
   (calendarBookings||[]).forEach(b=>{
     if(!b.slot||!String(b.slot).includes("_")) return;
     const[date,time]=b.slot.split("_");
-    const isHalf=time.includes(":30");
+    const isHalf=parseInt(time.split(":")[1]||0)>=30;
     const hour=parseInt(time.split(":")[0]);
     const dur=b.duration||"1 HOUR";
     const slots=dur==="2 HOURS"?4:dur==="1 HOUR"?2:1;
@@ -8589,7 +8590,7 @@ function CalendarView({user,cases,calendarBookings,onAddBooking,onUpdateBooking,
             <div className="mb-3">
               <label className={s.label}>START TIME</label>
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
-                {["09:00","09:30","10:00","10:30","11:00","11:30","12:00","12:30","13:00","13:30","14:00","14:30","15:00","15:30","16:00","16:30","17:00","17:30","18:00","18:30","19:00","19:30","20:00","20:30"].map(t=>{
+                {timeSlots(9,20,true).map(t=>{
                   const cur=bookSlot?bookSlot.split("_")[1]:"";
                   const d=bookSlot?bookSlot.split("_")[0]:today();
                   const taken=bookType==="Viewing Room"&&!!viewingClash(d,t,bookDuration,editingBooking?.id);
