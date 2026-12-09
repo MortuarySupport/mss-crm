@@ -5048,6 +5048,7 @@ export function SigPadPage(){
   const [code,setCode]=useState(()=>{try{return localStorage.getItem("sigpad_code")||"";}catch(e){return "";}}),[entry,setEntry]=useState("");
   const [req,setReq]=useState(null),[sent,setSent]=useState(false),[has,setHas]=useState(false);
   const cv=React.useRef(null),down=React.useRef(false),last=React.useRef(null),sentRef=React.useRef(false);
+  const updReady=useUpdateReady();
   useEffect(()=>{sentRef.current=sent;},[sent]);
   useEffect(()=>{let lock;(async()=>{try{lock=await navigator.wakeLock?.request("screen");}catch(e){}})();return()=>{try{lock?.release();}catch(e){}};},[]);
   useEffect(()=>{if(!code)return;let stop=false;
@@ -5071,6 +5072,7 @@ export function SigPadPage(){
     <p style={{color:"#6b7280",fontSize:"14px"}}>Enter the 4-digit code shown on the computer (tap <b>📱 Sign on the iPad</b> there to see it).</p>
     <input value={entry} onChange={e=>setEntry(e.target.value.replace(/\D/g,"").slice(0,4))} inputMode="numeric" style={{fontSize:"36px",letterSpacing:"12px",textAlign:"center",width:"220px",margin:"16px auto",display:"block",border:"2px solid #d1d5db",borderRadius:"14px",padding:"8px"}}/>
     <button disabled={entry.length!==4} onClick={()=>{try{localStorage.setItem("sigpad_code",entry);}catch(e){}setCode(entry);}} style={{width:"100%",padding:"14px",borderRadius:"14px",border:"none",background:entry.length===4?"#111827":"#9ca3af",color:"#fff",fontWeight:800,fontSize:"16px"}}>PAIR</button></div></div>);
+  if(!req&&updReady)setTimeout(()=>location.reload(),1500);
   if(!req)return(<div style={wrap}><div style={{textAlign:"center",color:"#6b7280",maxWidth:"620px",width:"100%"}}>
     <div style={{display:"flex",justifyContent:"center",marginBottom:"28px"}}><MSSLogo size="lg"/></div>
     <div style={{background:"#fff",borderRadius:"22px",padding:"26px 30px",boxShadow:"0 1px 3px rgba(0,0,0,.08)",textAlign:"left"}}>
@@ -8839,6 +8841,8 @@ function KioskHome({onCheckIn,onCheckOut,onCoffin,onLogin}){
       </div>
       <div className="kiosk-row">
       <div className="kiosk-side"><KioskCheat k="in"/></div>
+      <div style={{width:"100%",maxWidth:"560px"}}>
+      <UpdateButton/>
       <div style={{width:"100%",maxWidth:"560px",display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:"16px"}}>
         {[
           {label:"CHECK IN",icon:"✅",onClick:onCheckIn,bg:"#374151",fg:"#ffffff"},
@@ -8852,12 +8856,33 @@ function KioskHome({onCheckIn,onCheckOut,onCoffin,onLogin}){
           </button>
         ))}
       </div>
+      </div>
       <div className="kiosk-side"><KioskCheat k="out"/></div>
       </div>
       <p style={{color:"#d1d5db",fontSize:"11px",letterSpacing:"1px",textTransform:"uppercase",marginTop:"48px"}}>Lumière CRM</p>
     </div>
   );
 }
+
+// ─── NEW VERSION CHECK ───────────────────────────────────────────────────────
+// After a deploy, index.html points to a new /assets/index-xxxx.js. Compare with the one this page loaded.
+const loadedBundle=(()=>{try{const sc=[...document.querySelectorAll('script[type="module"][src]')].map(x=>new URL(x.src).pathname).find(x=>/\/assets\//.test(x));return sc||"";}catch(e){return "";}})();
+function useUpdateReady(){
+  const [ready,setReady]=useState(false);
+  useEffect(()=>{if(!loadedBundle)return;let stop=false;
+    async function check(){if(stop||document.hidden)return;try{const h=await (await fetch("/?v="+Date.now(),{cache:"no-store"})).text();
+      const m=[...h.matchAll(/src="([^"]*\/assets\/[^"]+\.js)"/g)].map(x=>x[1]);if(m.length&&!m.includes(loadedBundle)&&!stop)setReady(true);}catch(e){}}
+    check();const t=setInterval(check,2*60*1000);document.addEventListener("visibilitychange",check);
+    return()=>{stop=true;clearInterval(t);document.removeEventListener("visibilitychange",check);};},[]);
+  return ready;
+}
+function UpdateButton(){const ready=useUpdateReady();if(!ready)return null;
+  return(<div style={{width:"100%",maxWidth:"560px",margin:"0 auto 16px"}}>
+    <style>{`@keyframes updFlash{0%,100%{background:#15803d;box-shadow:0 0 0 0 rgba(22,163,74,.7);transform:scale(1)}50%{background:#f59e0b;box-shadow:0 0 0 14px rgba(245,158,11,0);transform:scale(1.03)}}.upd-flash{animation:updFlash 1s ease-in-out infinite}`}</style>
+    <button type="button" onClick={()=>location.reload()} className="upd-flash" style={{width:"100%",color:"#fff",border:"none",borderRadius:"16px",padding:"18px 20px",fontWeight:800,fontSize:"20px",letterSpacing:"1px",cursor:"pointer",textTransform:"uppercase"}}>
+      🔄 Update ready — tap here to refresh
+      <span style={{display:"block",fontSize:"13px",fontWeight:700,letterSpacing:0,textTransform:"none",opacity:.95,marginTop:"4px"}}>A new version of Lumière is out. Tap once to load it.</span>
+    </button></div>);}
 
 // ─── GUEST CHECK OUT ─────────────────────────────────────────────────────────
 function GuestCheckOut({cases,onUpdateCase,onBack}){
@@ -9136,6 +9161,7 @@ export default function App() {
 
   return wrap(
     <main>
+      {tab==="home"&&<div className="px-4 pt-4"><UpdateButton/></div>}
       {tab==="home"&&<HomeScreen user={user} cases={cases} onAction={a=>setAction(a)} onUpdateCase={handleUpdateCase} lockOpen={lockOpen} onToggleLock={()=>setLockOpen(v=>!v)}/>}
       {tab==="records"&&(isMSS||isAdmin)&&<RecordsView user={user} cases={liveCases} onUpdateCase={handleUpdateCase}/>}
       {tab==="reports"&&(isMSS||isAdmin)&&<ReportsView cases={liveCases}/>}
