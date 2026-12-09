@@ -1035,7 +1035,7 @@ export default function SecondNotes({ user, cases, onUpdateCase, onBack, api }) 
     const newCount = notes.filter(isNew).length, editedCount = notes.filter(isEdited).length;
     const shown = notes.filter(n => tab === "all" || (tab === "new" ? isNew(n) : tab === "edited" ? isEdited(n) : !!n.accepted_at));
     return (
-      <div className="max-w-xl mx-auto px-4 py-4">{header}
+      <div className="max-w-4xl mx-auto px-4 py-4">{header}
         <div className="grid grid-cols-4 gap-2 mb-3">
           {[["new", `New${newCount ? " (" + newCount + ")" : ""}`], ["edited", `Edited${editedCount ? " (" + editedCount + ")" : ""}`], ["accepted", "Accepted"], ["all", "All"]].map(([k, l]) =>
             <button key={k} onClick={() => setTab(k)} className={chip(tab === k) + " py-3"}>{l}</button>)}
@@ -1049,7 +1049,7 @@ export default function SecondNotes({ user, cases, onUpdateCase, onBack, api }) 
   }
 
   if (!isFD && !fhId) return (
-    <div className="max-w-xl mx-auto px-4 py-4">{header}
+    <div className="max-w-4xl mx-auto px-4 py-4">{header}
       <div className={card}>
         <label className={lbl}>Funeral home</label>
         <div className="flex flex-wrap gap-2">{formFHs.map(f => <button key={f.id} onClick={() => { setFhId(f.id); setPicking(false); }} className={chip(false)}>{f.name}</button>)}</div>
@@ -1059,14 +1059,14 @@ export default function SecondNotes({ user, cases, onUpdateCase, onBack, api }) 
   );
 
   if (!form) return (
-    <div className="max-w-xl mx-auto px-4 py-4">{header}
+    <div className="max-w-4xl mx-auto px-4 py-4">{header}
       <div className={card}><p className="text-sm font-bold text-gray-600">Your 2nd Note form hasn't been set up yet. Please contact Mortuary Support.</p></div>
     </div>
   );
 
   // ── Done ──
   if (view === "done" && done) return (
-    <div className="max-w-xl mx-auto px-4 py-4">{header}
+    <div className="max-w-4xl mx-auto px-4 py-4">{header}
       <div className={card + " text-center"}>
         <div className="text-5xl mb-3">✅</div>
         <h2 className="text-xl font-black uppercase mb-2">{done.edited ? "2nd Note updated" : "2nd Note submitted"}</h2>
@@ -1082,7 +1082,7 @@ export default function SecondNotes({ user, cases, onUpdateCase, onBack, api }) 
 
   // ── Form ──
   if (view === "form") return (
-    <div className="max-w-xl mx-auto px-4 py-4">{header}
+    <div className="max-w-4xl mx-auto px-4 py-4">{header}
       <div className={card}>
         <div className="text-xs font-black uppercase tracking-widest text-gray-400">{fhName}</div>
         <div className="text-lg font-black">{form.title}</div>
@@ -1132,11 +1132,12 @@ export default function SecondNotes({ user, cases, onUpdateCase, onBack, api }) 
             {sec.na && <button type="button" onClick={() => toggleNA(sec)} className={chip(na)}>{na ? "✓ Not Applicable" : "Not Applicable"}</button>}
           </div>
           {/pall/i.test(sec.title) && <p className="mb-3 text-xs text-red-900 bg-red-50 border-l-4 border-red-600 rounded-r-lg px-3 py-2"><b>⚠ Manual handling:</b> This job may require lifting and lowering of a coffin manually. Staff and pall-bearers must be capable of doing so — staff confirm this when they accept the Staff Brief.</p>}
-          <div className={"space-y-4" + (na ? " opacity-30 pointer-events-none select-none" : "")} aria-disabled={na}>
+          <div className={"grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4" + (na ? " opacity-30 pointer-events-none select-none" : "")} aria-disabled={na}>
             {sec.fields.map(f => {
               const v = answers[f.id], err = errors[f.id];
+              const wide = f.type === "textarea" || f.type === "multi" || (f.type === "choice" && (f.options || []).length > 4) || f.type === "time";
               return (
-                <div key={f.id}>
+                <div key={f.id} className={wide ? "md:col-span-2" : ""}>
                   <label className={lbl}>{f.label}{f.required && " *"} {err && <span className="text-red-500">— {err}</span>}</label>
                   {f.type === "text" && <input className={inp + (f.auto ? " bg-gray-50 text-gray-500" : "")} value={v || ""} readOnly={!!f.auto} placeholder={f.auto ? "Calculated from DOB & DOD" : ""} onChange={e => setA(f.id, e.target.value)} />}
                   {f.type === "date" && <input type="date" className={inp} value={v || ""} onChange={e => setA(f.id, e.target.value)} />}
@@ -1166,7 +1167,7 @@ export default function SecondNotes({ user, cases, onUpdateCase, onBack, api }) 
 
   // ── List ──
   return (
-    <div className="max-w-xl mx-auto px-4 py-4">{header}
+    <div className="max-w-4xl mx-auto px-4 py-4">{header}
       {!isFD && <div className="flex items-center justify-between mb-3"><span className="text-sm font-black">{fhName}</span><button onClick={() => setFhId("")} className="text-xs font-black uppercase text-gray-500 underline">Change</button></div>}
       <button onClick={startNew} className={btn + " w-full bg-gray-900 text-white border-gray-900 mb-4"}>+ New 2nd Note</button>
       {loadErr && <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700 mb-3">{loadErr}</div>}
