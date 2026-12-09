@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import DocumentScanner from "./DocumentScanner.jsx";
 import { timeSlots } from "./TimeButtons.jsx";
+import { LegalLinks } from "./legal.jsx";
 import SecondNotes, { DrRefOnly, noteCheckLines } from "./SecondNotes.jsx";
 import { loadSummary, summaryHtml, summaryWindow } from "./dailySummary.js";
 import { DocNameStrip, NameCheckPair, ensureNameCrop, backfillNameCrops, CROP_V } from "./nameCrop.jsx";
@@ -814,6 +815,7 @@ function AppFooter(){
   return(
     <div style={{borderTop:"1px solid #e5e7eb",padding:"12px 16px",textAlign:"center",background:"#fff",marginTop:"auto"}}>
       <p style={{fontSize:"11px",color:"#9ca3af",margin:0}}>© {new Date().getFullYear()} Give Me Just 10 Pty Ltd · Mortuary Support | Lumière · All rights reserved</p>
+      <LegalLinks/>
     </div>
   );
 }
@@ -8864,6 +8866,7 @@ function KioskHome({onCheckIn,onCheckOut,onCoffin,onLogin}){
       <div className="kiosk-side"><KioskCheat k="out"/></div>
       </div>
       <p style={{color:"#d1d5db",fontSize:"11px",letterSpacing:"1px",textTransform:"uppercase",marginTop:"48px"}}>Lumière CRM</p>
+      <LegalLinks style={{textAlign:"center"}}/>
     </div>
   );
 }
